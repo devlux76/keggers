@@ -138,6 +138,12 @@
         <div class="chip" data-gender="female">Female</div>
         <div class="chip" data-gender="other">Other</div>
       </div>
+      <div class="row" id="disability-chips">
+        <div class="chip on" data-dis="none">None</div>
+        <div class="chip" data-dis="wheelchair">Wheelchair</div>
+        <div class="chip" data-dis="crutches">Crutches</div>
+        <div class="chip" data-dis="prosthetic">Prosthetic</div>
+      </div>
     </div>
 
     <div class="panel" id="panel-hair">
@@ -177,7 +183,7 @@
         <div class="chip" data-skin="vitiligo">Vitiligo</div>
         <div class="chip" data-skin="port">Port-wine</div>
       </div>
-      <div class="note">Airbrush + wrapping tattoos coming next.</div>
+      <div class="note">Airbrush + wrapping tattoos next. Conditions are simple overlays for now.</div>
     </div>
 
     <div class="panel" id="panel-pose">
@@ -244,6 +250,28 @@
     head.position.y = 1.55;
     body.add(head);
 
+    // skin condition overlays
+    const vitiligoPatches = [];
+    for (let i = 0; i < 5; i++) {
+      const p = new THREE.Mesh(
+        new THREE.CircleGeometry(0.04 + Math.random() * 0.03, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf5e6d3, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      );
+      p.position.set((Math.random() - 0.5) * 0.2, 1.1 + Math.random() * 0.3, 0.2);
+      p.lookAt(0, p.position.y, 1);
+      p.visible = false;
+      body.add(p);
+      vitiligoPatches.push(p);
+    }
+    const portWine = new THREE.Mesh(
+      new THREE.CircleGeometry(0.08, 16),
+      new THREE.MeshBasicMaterial({ color: 0x8b1a3a, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
+    );
+    portWine.position.set(0.08, 1.52, 0.16);
+    portWine.lookAt(0, 1.52, 1);
+    portWine.visible = false;
+    body.add(portWine);
+
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
     hair.position.y = 1.62;
     body.add(hair);
@@ -252,7 +280,6 @@
     torso.position.y = 1.15;
     body.add(torso);
 
-    // clothing overlays
     const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.3, 0.5, 20), new THREE.MeshStandardMaterial({ color: 0x1a3a6e, roughness: 0.8 }));
     shirt.position.y = 1.12;
     shirt.visible = false;
@@ -276,7 +303,34 @@
     rightLeg.position.x = 0.1;
     body.add(rightLeg);
 
-    // simple furniture
+    // disability props
+    const wheelchair = new THREE.Group();
+    const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.4), new THREE.MeshStandardMaterial({ color: 0x222 }));
+    seatW.position.y = 0.45;
+    const wheelL = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 8, 16), new THREE.MeshStandardMaterial({ color: 0x111 }));
+    wheelL.position.set(-0.28, 0.2, 0);
+    wheelL.rotation.y = Math.PI / 2;
+    const wheelR = wheelL.clone();
+    wheelR.position.x = 0.28;
+    wheelchair.add(seatW, wheelL, wheelR);
+    wheelchair.position.set(0, 0, 0);
+    wheelchair.visible = false;
+    scene.add(wheelchair);
+
+    const crutches = new THREE.Group();
+    const crutchL = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x888 }));
+    crutchL.position.set(-0.35, 0.7, 0.1);
+    const crutchR = crutchL.clone();
+    crutchR.position.x = 0.35;
+    crutches.add(crutchL, crutchR);
+    crutches.visible = false;
+    scene.add(crutches);
+
+    const prosthetic = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 12), new THREE.MeshStandardMaterial({ color: 0x666 }));
+    prosthetic.position.set(0.1, 0.25, 0);
+    prosthetic.visible = false;
+    body.add(prosthetic);
+
     const couch = new THREE.Group();
     const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.6), new THREE.MeshStandardMaterial({ color: 0x3a2a1a }));
     seat.position.y = 0.35;
@@ -295,6 +349,8 @@
     let outfit = 'none';
     let pose = 'stand';
     let furn = 'none';
+    let skinCond = 'normal';
+    let disability = 'none';
 
     function updateMorph() {
       const bmi = parseFloat(document.getElementById('bmi').value);
@@ -303,7 +359,6 @@
       const waist = parseFloat(document.getElementById('waist').value);
 
       const scale = 0.7 + (bmi / 100) * 0.8;
-      const waistScale = 0.75 + (waist / 100) * 0.7;
       torso.scale.x = scale;
       torso.scale.z = scale * 0.85 + (waist / 200);
       shirt.scale.x = torso.scale.x * 1.05;
@@ -321,7 +376,6 @@
       hair.position.y = 1.62 + (hairline / 100) * 0.08;
       hair.visible = hairline < 95;
 
-      // gender tweaks
       if (gender === 'female') {
         torso.scale.x *= 0.85;
         torso.scale.z *= 0.9;
@@ -332,16 +386,34 @@
         head.scale.setScalar(1);
       }
 
+      // disability
+      wheelchair.visible = disability === 'wheelchair';
+      crutches.visible = disability === 'crutches';
+      prosthetic.visible = disability === 'prosthetic';
+      if (disability === 'prosthetic') {
+        rightLeg.visible = false;
+        prosthetic.position.set(0.1, 0.25, 0);
+      } else {
+        rightLeg.visible = true;
+      }
+      if (disability === 'wheelchair') {
+        body.position.y = 0.45;
+        pose = 'sit';
+      }
+
       // pose
       if (pose === 'tpose') {
         leftArm.rotation.z = 1.4;
         rightArm.rotation.z = -1.4;
         leftArm.position.y = 1.2;
         rightArm.position.y = 1.2;
-      } else if (pose === 'sit') {
+        body.position.y = disability === 'wheelchair' ? 0.45 : 0;
+        leftLeg.rotation.x = 0;
+        rightLeg.rotation.x = 0;
+      } else if (pose === 'sit' || disability === 'wheelchair') {
         leftArm.rotation.z = 0.3;
         rightArm.rotation.z = -0.3;
-        body.position.y = 0.35;
+        body.position.y = disability === 'wheelchair' ? 0.45 : 0.35;
         leftLeg.rotation.x = 1.4;
         rightLeg.rotation.x = 1.4;
         leftLeg.position.y = 0.35;
@@ -350,6 +422,9 @@
         body.rotation.z = 0.15;
         leftArm.rotation.z = 0.4;
         rightArm.rotation.z = -0.1;
+        body.position.y = 0;
+        leftLeg.rotation.x = 0;
+        rightLeg.rotation.x = 0;
       } else {
         leftArm.rotation.z = 0.15;
         rightArm.rotation.z = -0.15;
@@ -363,7 +438,10 @@
         body.rotation.z = 0;
       }
 
-      // labels
+      // skin conditions
+      vitiligoPatches.forEach(p => p.visible = skinCond === 'vitiligo');
+      portWine.visible = skinCond === 'port';
+
       document.getElementById('bmi-val').textContent = bmi < 35 ? 'lean' : bmi < 60 ? 'normal' : bmi < 80 ? 'dad bod' : 'keg';
       document.getElementById('age-val').textContent = age;
       document.getElementById('hair-val').textContent = hairline < 30 ? 'full' : hairline < 60 ? 'receding' : 'balding';
@@ -387,7 +465,6 @@
       }
     }
 
-    // tabs
     document.querySelectorAll('.tab').forEach(tab => {
       tab.onclick = () => {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -397,7 +474,6 @@
       };
     });
 
-    // chips
     function wireChips(containerId, attr, onSelect) {
       document.querySelectorAll('#' + containerId + ' .chip').forEach(chip => {
         chip.onclick = () => {
@@ -428,6 +504,8 @@
       }
       updateMorph();
     });
+    wireChips('skin-chips', 'skin', s => { skinCond = s; updateMorph(); });
+    wireChips('disability-chips', 'dis', d => { disability = d; updateMorph(); });
 
     ['bmi', 'age', 'hairline', 'waist'].forEach(id => {
       document.getElementById(id).addEventListener('input', updateMorph);
