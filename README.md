@@ -8,6 +8,10 @@ No login. No subscription. Install to home screen from GitHub Pages.
 
 Built for the guys who don't exist in the usual AI filters.
 
+## Related
+
+Character portrait, hair card, and face-fitting work lives in [AGI](https://github.com/devlux76/AGI) (`examples/portrait` and `src/agi/character`). Copy, link, or submodule as needed — same owner.
+
 ## Run locally
 
 Open `index.html` or serve the folder with any static server.
