@@ -54,8 +54,8 @@ export class Human {
     const strong = three3(s.muscle)
     const race = [s.african, s.asian, s.european]
     const rs = race[0] + race[1] + race[2] || 1
-    for (const [sex, sw] of [['male', 1]]) {
-      for (const [age, aw] of [['young', 1 - old], ['old', old]]) {
+    for (const [sex, sw] of [['male', 1 - (s.curves || 0)], ['female', s.curves || 0]]) {
+      if (sw) for (const [age, aw] of [['young', 1 - old], ['old', old]]) {
         ;['african', 'asian', 'caucasian'].forEach((r, k) => add(`${r}-${sex}-${age}`, (sw * aw * race[k]) / rs))
         ;['min', 'average', 'max'].forEach((m, a) => add(`u-${sex}-${age}-${m}-average`, sw * aw * strong[a]))
         add(`u-${sex}-${age}-min-max`, sw * aw * fat); add(`u-${sex}-${age}-min-min`, sw * aw * thin)

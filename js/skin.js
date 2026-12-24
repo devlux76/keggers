@@ -118,7 +118,7 @@ export class Skin {
   async set(s) {
     const ages = s.age < 45 ? ['young', 'middleage', Math.max(0, (s.age - 25) / 20)] : ['middleage', 'old', Math.min(1, (s.age - 45) / 27)]
     const t = s.tone, tones = t < 0.45 ? ['caucasian', 'asian', t / 0.45] : ['asian', 'african', Math.min(1, (t - 0.45) / 0.3)]
-    const names = [tones[0], tones[1]].flatMap(r => [ages[0], ages[1]].map(a => `skin_${a}_${r}_male`))
+    const names = [tones[0], tones[1]].flatMap(r => [ages[0], ages[1]].map(a => `skin_${a}_${r}_${s.curves > 0.5 ? 'female' : 'male'}`))
     const key = names.join(); this.key = key
     const ph = await Promise.all(names.map(n => this.photo(n)))
     if (this.key !== key) return false

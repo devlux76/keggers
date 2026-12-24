@@ -5,7 +5,7 @@ A character studio for real bodies, on your phone. Who needs a six-pack when you
 **Live:** https://devlux76.github.io/keggers/ (add it to your home screen; after the first visit it works offline)
 
 1. **Model** – pick a starter guy, one you saved, or open your own `.glb`.
-2. **Body** – shape him in a T-pose: height, weight, belly, muscle, age, face, hair, beard, skin tone, vitiligo, port-wine stains, freckles, tattoos, airbrush, amputations and prosthetics. The time machine shows him 10 or 20 years either way.
+2. **Body** – shape him in a T-pose: height, weight, belly, muscle, masculine to feminine features, chest, age, face, hair, beard, skin tone, vitiligo, port-wine stains, freckles, tattoos, airbrush, amputations and prosthetics at the wrist or ankle, below the joint or above it. The time machine shows him 10 or 20 years either way.
 3. **Outfit** – clothes that fit whatever shape he is, with fabric, colour and pattern. Add more from MakeHuman's free asset packs.
 4. **Pose** – pose library, draggable joints, couch, wheelchair, crutches, canes, lighting.
 5. **Share** – picture, spinning video, a small file a friend can open, glTF or USDZ.
@@ -44,7 +44,7 @@ Tap **Add a model** (or drop files on the page) and pick `.glb`, `.obj`, `.stl` 
 
 ## Not in this version
 
-Female base body, cloth simulation, and the AI copilot from the concept art. The original vision and concept art are in `planning/`.
+Cloth simulation, and the AI copilot from the concept art. The original vision and concept art are in `planning/`.
 
 ## Credits
 

@@ -83,6 +83,12 @@ export function prosthesis(kind, len, r) {
   else { add(g, cyl(0.02, len * 0.55, 0.027), sh, 0, -len * 0.6, 0); add(g, cyl(0.026, 0.03), al, 0, -len * 0.9, 0); for (const s of [-1, 1]) tube(g, [[0, -len * 0.92, 0], [s * 0.032, -len * 0.92 - 0.045, 0.01], [s * 0.012, -len * 0.92 - 0.115, 0.02]], 0.0085, al, 0.5) }
   return g
 }
+/** The upper piece for a limb that ends above the elbow or knee: a cup, a rod and the hinge. */
+export function socket(len, r) {
+  const g = new THREE.Group(), sh = std(0x24262b, 0.3, 0.3), al = std(0xb5b9c0, 0.22, 0.95); sh.side = THREE.DoubleSide
+  add(g, new THREE.LatheGeometry([[r * 1.12, 0.05], [r * 1.15, 0], [r * 1.05, -len * 0.3], [r * 0.6, -len * 0.62], [0.024, -len * 0.7], [0, -len * 0.7]].map(p => new THREE.Vector2(...p)), 32), sh)
+  add(g, cyl(0.017, len * 0.34), al, 0, -len * 0.83, 0); add(g, cyl(0.03, 0.062), al, 0, -len, 0, 0, 0, Math.PI / 2); return g
+}
 export function mug() {
   const g = new THREE.Group(), glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transmission: 0, transparent: true, opacity: 0.28 })
   add(g, cyl(0.037, 0.13, 0.041), glass, 0, 0, 0); add(g, cyl(0.033, 0.095, 0.036), std(0xd98a1c, 0.2, 0, { emissive: 0x5a2c00, emissiveIntensity: 0.5 }), 0, -0.012, 0); add(g, cyl(0.036, 0.024, 0.038), std(0xfff6e2, 0.95), 0, 0.048, 0); add(g, new THREE.TorusGeometry(0.036, 0.007, 8, 24, Math.PI), glass, 0.04, 0, 0, 0, 0, -Math.PI / 2); return g
