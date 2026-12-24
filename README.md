@@ -22,7 +22,7 @@ Their server doesn't let web pages fetch the packs, so it takes two taps: **Get*
 
 ## Your own models
 
-Tap **Add a model** (or drop files on the page) and pick `.glb`, `.obj`, `.stl` or `.ply` files, or a `.zip` of them. Everything you add shows up under **Pick a guy**, newest first, and stays on your device.
+Tap **Add a model** (or drop files on the page) and pick `.glb`, `.obj`, `.stl` or `.ply` files, or a `.zip` of them. Zipping a whole project folder is fine: folders and zips inside the zip are searched however deep they go. Add a newer zip later and Keggers offers to update the models you already have, keeping their names and sliders. Exact copies are skipped, and files it can't read are listed. Everything you add shows up under **Pick a guy**, newest first, and stays on your device.
 
 - **No skeleton needed.** A bare mesh can be viewed, sized, dressed and photographed. With a skeleton it can also be posed.
 - **Dressing.** An invisible MakeHuman body is stretched to match the model, and the wardrobe is fitted to that (`js/tailor.js`). Under **Outfit → Parts** you can switch off clothes the model came with, loosen the fit, or say how the arms are held if sleeves land in the wrong place.
