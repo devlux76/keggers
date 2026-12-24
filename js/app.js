@@ -9,7 +9,7 @@ import { BEARDS } from './fur.js'
 import { SPOTS } from './skin.js'
 import { TATTOOS } from './tattoos.js'
 import { STARTERS } from './presets.js'
-import { PACKS, openZip, listItems, importItem } from './packs.js'
+import { PACKS, openAll, listItems, importItem } from './packs.js'
 import { icon } from './icons.js'
 import * as store from './store.js'
 import * as models from './models.js'
@@ -326,9 +326,9 @@ async function addPack(f) {
   f = f instanceof Blob ? f : await pickFile('.zip,application/zip'); if (!f) return
   const bar = el('i'), msg = el('p.note', {}, 'Opening ' + f.name); modal(el('h2', {}, 'Adding clothes'), msg, el('div.bar', { style: 'width:100%' }, bar)); $('#modal').onclick = null
   try {
-    const zip = await openZip(f), items = listItems(zip); if (!items.length && zip.names.some(n => /\.(glb|gltf)$/i.test(n))) return addModels(f); if (!items.length) throw new Error('No clothes or hair in that zip')
-    const slot = PACKS.find(p => f.name.startsWith(p.id))?.slot, bad = []; let ok = 0
-    for (const [i, it] of items.entries()) { msg.textContent = `${it.name} (${i + 1} of ${items.length})`; bar.style.width = (100 * i) / items.length + '%'; try { const a = await importItem(zip, it, slot, C.h.N); await store.put('wear', a.id, a); ok++ } catch (e) { if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${it.name}: ${e.message}`) } }
+    const bad = [], zips = await openAll(f, bad), items = zips.flatMap(({ zip }) => listItems(zip).map(it => ({ ...it, zip }))); if (!items.length && zips.some(({ zip }) => zip.names.some(n => /\.(glb|gltf|obj|stl|ply)$/i.test(n)))) return addModels(f); if (!items.length) throw new Error('No clothes or hair in that zip')
+    const slot = PACKS.find(p => f.name.startsWith(p.id))?.slot; let ok = 0
+    for (const [i, it] of items.entries()) { msg.textContent = `${it.name} (${i + 1} of ${items.length})`; bar.style.width = (100 * i) / items.length + '%'; try { const a = await importItem(it.zip, it, slot, C.h.N); await store.put('wear', a.id, a); ok++ } catch (e) { if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${it.name}: ${e.message}`) } }
     await loadWardrobe(); if (slot && slot !== 'hair') outfitSlot = slot
     modal(el('h2', {}, ok ? `${ok} new items` : 'Nothing could be added'), el('p.note', {}, ok ? 'They’re in your wardrobe now, and they’ll work offline.' : ''), bad.length > 0 && el('details', {}, el('summary', {}, `${bad.length} couldn’t be used`), el('div', {}, bad.map(b => el('p.note', {}, b)))), el('button.btn.go', { style: 'width:100%', onclick: () => { closeModal(); if (step === 'model') go(slot === 'hair' ? 'body' : 'outfit', slot === 'hair' ? 'hair' : 'wear'); else render() } }, 'Try them on'))
   } catch (e) { modal(el('h2', {}, 'That didn’t work'), el('p.note', {}, e.message), el('button.btn', { style: 'width:100%', onclick: () => packs() }, 'Back')) }
@@ -349,17 +349,32 @@ const fresh = g => { const real = g.size0 > 0.1 && g.size0 < 2.6; return { heigh
 async function addModels(f) {
   const files = f instanceof Blob ? [f] : Array.isArray(f) ? f : await pickFile('.glb,.gltf,.obj,.stl,.ply,.zip,model/gltf-binary,application/zip', true); if (!files?.length) return
   const bar = el('i'), msg = el('p.note', {}, 'Opening ' + files[0].name); modal(el('h2', {}, 'Adding models'), msg, el('div.bar', { style: 'width:100%' }, bar)); $('#modal').onclick = null
-  const bad = [], ids = [], todo = [], packsIn = []
+  const bad = [], ids = [], todo = [], packsIn = []; let renewed = 0, same = 0, twin = null
   try {
-    for (const x of files) try { const found = await models.look(x); todo.push(...found.models); if (found.wear) packsIn.push(x) } catch (e) { bad.push(`${x.name}: ${e.message}`) }
+    for (const x of files) try { const found = await models.look(x); todo.push(...found.models); bad.push(...found.bad); if (found.wear) packsIn.push(x) } catch (e) { bad.push(`${x.name}: ${e.message}`) }
     if (!todo.length && packsIn.length && !bad.length) return addPack(packsIn[0])
+    // The same file in the same place as last time: most likely a newer copy of it. Ask once for the lot.
+    await loadLibrary(); const had = new Map(library.filter(m => m.from).map(m => [m.from, m])), again = todo.filter(m => had.has(m.from)).length
+    const swap = again > 0 && await new Promise(ok => { modal(el('h2', {}, again === 1 ? `You already have ${had.get(todo.find(m => had.has(m.from)).from).name}` : `You already have ${again} of these`), el('p.note', {}, 'Update puts the new file in place of the old one and keeps its name and sliders.'), act('check', 'Update', null, () => ok(true), true), act('box', 'Keep both', null, () => ok(false))); $('#modal').onclick = null })
+    modal(el('h2', {}, 'Adding models'), msg, el('div.bar', { style: 'width:100%' }, bar)); $('#modal').onclick = null
+    if (swap) todo.sort((a, b) => had.has(b.from) - had.has(a.from)) // updates first, so copies are compared with what is here afterwards
+    const seen = new Set(library.map(m => m.print).filter(Boolean))
     for (const [i, m] of todo.entries()) {
       msg.textContent = todo.length > 1 ? `${m.name} (${i + 1} of ${todo.length})` : m.name; bar.style.width = (100 * (i + 0.3)) / todo.length + '%'; await new Promise(r => setTimeout(r, 30))
-      let g; try { const blob = await m.get(); g = await Guest.load(blob, m.name); const pic = await portrait(g); ids.push(await models.add(m.name, blob, pic, fresh(g), checkup(g).length)) } catch (e) { console.warn(m.name, e); if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${m.name}: ${e.message}`) } finally { g?.dispose() }
+      let g; try {
+        const blob = await m.get(), print = await models.print(blob), old = swap && had.get(m.from)
+        if (old ? old.print === print : seen.has(print)) { same++; twin = (old || library.find(x => x.print === print))?.id; continue }
+        g = await Guest.load(blob, m.name); const pic = await portrait(g), n = checkup(g).length
+        if (old) { await models.renew(old.id, blob, { thumb: pic, holes: n, print, look: { ...(old.look || fresh(g)), off: [] } }); ids.push(old.id); renewed++; seen.delete(old.print) } else ids.push(await models.add(m.name, blob, pic, fresh(g), n, m.from, print))
+        seen.add(print)
+      } catch (e) { console.warn(m.name, e); if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${m.name}: ${e.message}`) } finally { g?.dispose() }
     }
     navigator.storage?.persist?.(); await loadLibrary(); if (step === 'model') await home()
+    if (guest && ids.includes(guest.id)) { const id = guest.id; G.off = []; await dropGuest(); await openModel(id) } // show the new version, not the old one
     if (ids.length === 1 && !bad.length && !packsIn.length) { closeModal(); return openModel(ids[0]) }
-    modal(el('h2', {}, ids.length ? `${ids.length} new model${ids.length > 1 ? 's' : ''}` : 'Nothing could be added'), ids.length > 0 && el('div.grid', { style: 'margin:12px 0' }, library.filter(m => ids.includes(m.id)).map(m => guyTile(m))), bad.length > 0 && el('details', { open: !ids.length }, el('summary', {}, `${bad.length} couldn’t be opened`), el('div', {}, bad.map(b => el('p.note', {}, b)))), packsIn.map(x => act('hanger', 'Add the clothes too', x.name + ' has MakeHuman clothes', () => addPack(x))), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: closeModal }, 'Done'))
+    if (!ids.length && todo.length === 1 && twin && !bad.length && !packsIn.length) { closeModal(); return openModel(twin) } // they already have it: just open it
+    const fresh_ = ids.length - renewed, title = [fresh_ && `${fresh_} new model${fresh_ > 1 ? 's' : ''}`, renewed && `${renewed} updated`].filter(Boolean).join(', '), holed = library.filter(m => ids.includes(m.id) && m.holes).length
+    modal(el('h2', {}, title || (same ? 'Nothing new' : 'Nothing could be added')), holed > 0 && el('p.note', {}, `${holed} of them ${holed > 1 ? 'have' : 'has'} holes. Look for the red badge.`), same > 0 && el('p.note', {}, `${same} skipped because you already have ${same > 1 ? 'exact copies' : 'an exact copy'}.`), ids.length > 0 && el('div.grid', { style: 'margin:12px 0' }, library.filter(m => ids.includes(m.id)).map(m => guyTile(m))), bad.length > 0 && el('details', { open: !ids.length }, el('summary', {}, `${bad.length} couldn’t be opened`), el('div', {}, bad.map(b => el('p.note', {}, b)))), packsIn.map(x => act('hanger', 'Add the clothes too', x.name + ' has MakeHuman clothes', () => addPack(x))), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: closeModal }, 'Done'))
   } catch (e) { await loadLibrary().catch(() => {}); if (step === 'model') home(); modal(el('h2', {}, 'That didn’t work'), el('p.note', {}, e.message), el('button.btn', { style: 'width:100%', onclick: closeModal }, 'OK')) }
 }
 // Dropping files anywhere on the page adds them too.
