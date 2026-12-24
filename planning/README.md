@@ -10,7 +10,8 @@ No login. No subscription. Installable PWA. Built for the guys who don't show up
 - [Architecture](architecture.md)
 - [UI & Interaction](ui.md)
 - [Roadmap & Status](roadmap.md)
-- Screenshots in this folder
+- Screenshots in [screenshots/](screenshots/)
+- Early UI concept photos in [concepts/](concepts/)
 
 Live app: https://devlux76.github.io/keggers/ (enable Pages from main/root if not live)
 
@@ -24,3 +25,7 @@ These are the early UI concept photos generated during planning:
 - [Tattoo / paint close-up](screenshots/tattoos-paint.jpg)
 - [Dad bod on couch with VLM](screenshots/dad-bod-couch-vlm.jpg)
 - Additional concepts in the screenshots folder
+
+## Early Design Concepts
+
+Additional mockups from the initial design pass (catalog, editor, disabilities, clothing, skin, pose, etc.) live in the concepts/ folder.
