@@ -39,7 +39,7 @@ export class Guest {
   }
   constructor(gltf, name) {
     this.name = name; this.group = new THREE.Group(); this.scene = gltf.scene; this.group.add(gltf.scene)
-    this.meshes = []; this.bones = []; this.morphs = []
+    this.worn = []; this.meshes = []; this.bones = []; this.morphs = []
     gltf.scene.traverse(o => {
       if (o.isBone) this.bones.push(o)
       if (o.isMesh) {
@@ -63,7 +63,7 @@ export class Guest {
   }
   /** Give the graphics memory back when switching to another model. */
   dispose() { this.group.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) { m[k].source?.data?.close?.(); m[k].dispose() } m.dispose() } }) }
-  bounds() { const b = new THREE.Box3(), v = new THREE.Vector3(); this.group.updateMatrixWorld(true); for (const m of this.meshes) { m.skeleton?.update(); const n = m.geometry.attributes.position.count, step = Math.max(1, Math.floor(n / 4000)); for (let i = 0; i < n; i += step) { m.getVertexPosition(i, v); b.expandByPoint(v.applyMatrix4(m.matrixWorld)) } } return b }
+  bounds() { const b = new THREE.Box3(), v = new THREE.Vector3(); this.group.updateMatrixWorld(true); for (const m of [...this.meshes, ...this.worn]) { if (!m.visible) continue; m.skeleton?.update(); const n = m.geometry.attributes.position.count, step = Math.max(1, Math.floor(n / 4000)); for (let i = 0; i < n; i += step) { m.getVertexPosition(i, v); b.expandByPoint(v.applyMatrix4(m.matrixWorld)) } } return b }
   /** How much each vertex belongs to arms, legs, belly, chest: from its bones when rigged. */
   regions() {
     if (!this.rigged) return

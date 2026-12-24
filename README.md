@@ -22,9 +22,12 @@ Their server doesn't let web pages fetch the packs, so it takes two taps: **Get*
 
 ## Your own models
 
-**Add models** takes a `.glb`, or a `.zip` holding any number of `.glb` or `.gltf` models. They're saved in your browser. Tap the name at the top to switch between them and the built-in guy, or flip through with the arrows; the pose follows along, which makes it easy to compare. A zip can hold MakeHuman clothes as well.
+Tap **Add a model** (or drop files on the page) and pick `.glb`, `.obj`, `.stl` or `.ply` files, or a `.zip` of them. Everything you add shows up under **Pick a guy**, newest first, and stays on your device.
 
-If a model's skeleton uses common bone names (MakeHuman, Mixamo, Rigify and similar) you can shape and pose it, and any sliders built into the file show up too. Draco and KTX2 compression aren't supported. Wardrobe, skin, hair and tattoos are for the built-in guy only.
+- **No skeleton needed.** A bare mesh can be viewed, sized, dressed and photographed. With a skeleton it can also be posed.
+- **Dressing.** An invisible MakeHuman body is stretched to match the model, and the wardrobe is fitted to that (`js/tailor.js`). Under **Outfit → Parts** you can switch off clothes the model came with, loosen the fit, or say how the arms are held if sleeves land in the wrong place.
+- **Quality check.** Each model is checked for holes when it is added (`js/checkup.js`). Tiles show a red badge, and **Body → Shape → Show** points the camera at each hole. Sleeve and neck openings, eye sockets and holes covered by something solid are not counted. It doesn't look for other faults.
+- Tap the name at the top to switch between models, or use the arrows.
 
 ## How it's put together
 
