@@ -36,6 +36,7 @@ export class Human {
   target(name) {
     let t = this.targets.get(name)
     if (!t) {
+      if (name.startsWith('mh:')) return null
       const di = this.geo.get(`t.${name}.i`)
       const i = new Uint16Array(di.length)
       for (let k = 0, s = 0; k < di.length; k++) i[k] = s += di[k]
@@ -69,7 +70,8 @@ export class Human {
     const v = this.shape, t0 = this.template
     v.set(t0)
     for (const [name, k] of w) {
-      const { i, d } = this.target(name), n = i.length, q = k * Q
+      const t = this.target(name); if (!t) continue // a MakeHuman slider whose shape couldn't be downloaded
+      const { i, d } = t, n = i.length, q = k * Q
       for (let a = 0; a < n; a++) {
         const o = i[a] * 3
         v[o] += d[a] * q; v[o + 1] += d[n + a] * q; v[o + 2] += d[2 * n + a] * q

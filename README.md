@@ -8,7 +8,7 @@ A character studio for real bodies, on your phone. Who needs a six-pack when you
 2. **Body** – shape him in a T-pose: height, weight, belly, muscle, masculine to feminine features, chest, age, face, hair, beard, skin tone, vitiligo, port-wine stains, freckles, tattoos, airbrush, amputations and prosthetics at the wrist or ankle, below the joint or above it. The time machine shows him 10 or 20 years either way.
 3. **Outfit** – clothes that fit whatever shape he is, with fabric, colour and pattern. Add more from MakeHuman's free asset packs.
 4. **Pose** – pose library, draggable joints, couch, wheelchair, crutches, canes, lighting.
-5. **Share** – picture, spinning video, a small file a friend can open, glTF or USDZ.
+5. **Share** – full-size picture, spinning video, a small file a friend can open, glTF or USDZ.
 
 No login, no uploads. Everything is stored in your browser (IndexedDB).
 
@@ -26,6 +26,7 @@ Tap **Add a model** (or drop files on the page) and pick `.glb`, `.obj`, `.stl` 
 
 - **No skeleton needed.** A bare mesh can be viewed, sized, dressed and photographed. With a skeleton it can also be posed.
 - **Dressing.** An invisible MakeHuman body is stretched to match the model, and the wardrobe is fitted to that (`js/tailor.js`). Under **Outfit → Parts** you can switch off clothes the model came with, loosen the fit, or say how the arms are held if sleeves land in the wrong place.
+- **Tile pictures.** The camera button makes the current view that model's picture on Pick a Guy. A built-in guy is saved at the same time.
 - **Quality check.** Each model is checked for holes when it is added (`js/checkup.js`). Tiles show a red badge, and **Body → Shape → Show** points the camera at each hole. Sleeve and neck openings, eye sockets and holes covered by something solid are not counted. It doesn't look for other faults.
 - Tap the name at the top to switch between models, or use the arrows.
 
