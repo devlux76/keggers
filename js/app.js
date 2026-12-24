@@ -12,6 +12,7 @@ import { STARTERS } from './presets.js'
 import { PACKS, openZip, listItems, importItem } from './packs.js'
 import { icon } from './icons.js'
 import * as store from './store.js'
+import * as models from './models.js'
 
 const $ = s => document.querySelector(s), app = $('#app'), panel = $('#panel')
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -40,7 +41,7 @@ const toBlob = (c, t = 'image/png', q) => new Promise(r => c.toBlob(r, t, q))
 
 // ------------------------------------------------------------------ changes, undo, autosave
 let past = [], lastSnap = '', queue = Promise.resolve(), waiting = null, saveT
-function remember() { const j = JSON.stringify(S); if (j !== lastSnap) { if (lastSnap) past.push(lastSnap); if (past.length > 40) past.shift(); lastSnap = j; $('#undo').disabled = !past.length } clearTimeout(saveT); saveT = setTimeout(() => store.put('kv', 'current', S).catch(() => {}), 500) }
+function remember() { if (guest) { clearTimeout(saveT); const id = guest.id, look = clone(G); saveT = setTimeout(() => models.update(id, { look }).catch(() => {}), 500); return } const j = JSON.stringify(S); if (j !== lastSnap) { if (lastSnap) past.push(lastSnap); if (past.length > 40) past.shift(); lastSnap = j; $('#undo').disabled = !past.length } clearTimeout(saveT); saveT = setTimeout(() => store.put('kv', 'current', S).catch(() => {}), 500) }
 /** Redraw after a change. Rapid slider moves collapse into the newest one. */
 function change(what) {
   if (waiting) { if (what === 'all' || waiting === 'all') waiting = 'all'; else waiting = [...new Set([...waiting.split(' '), ...what.split(' ')])].join(' '); return queue }
@@ -77,10 +78,12 @@ async function go(s, t) {
   if (guest) guestApply(); else { C.prep = { tpose: s === 'body', bare: s === 'body' }; await change(was === s ? 'prep' : 'prep shape'); }
   stage.resize(); render(); frame(was === 'model')
 }
-function drawNav() { $('#nav').replaceChildren(...STEPS.map(([id, ic, l]) => el('button' + (id === step ? '.on' : ''), { onclick: () => go(id), html: icon(ic) + `<span>${l}</span>`, 'aria-current': id === step ? 'step' : 'false' }))); $('#back').style.visibility = step === 'model' ? 'hidden' : '' ; $('#who').textContent = step === 'model' ? 'Keggers' : guest ? guest.name : S.name }
+function drawNav() { $('#nav').replaceChildren(...STEPS.map(([id, ic, l]) => el('button' + (id === step ? '.on' : ''), { onclick: () => go(id), html: icon(ic) + `<span>${l}</span>`, 'aria-current': id === step ? 'step' : 'false' }))); $('#back').style.visibility = step === 'model' ? 'hidden' : '' ; $('#who').innerHTML = step === 'model' ? 'Keggers' : esc(guest ? guest.name : S.name) + icon('caret', 13); $('#undo').disabled = !!guest || !past.length; drawFlip() }
 $('#back').innerHTML = icon('back'); $('#undo').innerHTML = icon('undo'); $('#undo').disabled = true
 $('#back').onclick = () => go(STEPS[Math.max(0, STEPS.findIndex(x => x[0] === step) - 1)][0])
-$('#who').onclick = () => { if (step === 'model' || guest) return; const i = el('input', { type: 'text', value: S.name, maxLength: 40 }); modal(el('h2', {}, 'Name him'), i, el('button.btn.go', { style: 'width:100%', onclick: () => { S.name = i.value.trim() || 'New guy'; remember(); drawNav(); closeModal() } }, 'Done')); i.focus(); i.select() }
+$('#who').onclick = () => { if (step !== 'model') switcher() }
+$('#prev').innerHTML = $('#next').innerHTML = icon('chev'); $('#prev').onclick = () => flip(-1); $('#next').onclick = () => flip(1)
+function nameHim() { const i = el('input', { type: 'text', value: guest ? guest.name : S.name, maxLength: 40 }); modal(el('h2', {}, 'Rename'), i, el('button.btn.go', { style: 'width:100%', onclick: async () => { const v = i.value.trim(); if (v && guest) { guest.name = v; await models.update(guest.id, { name: v }); await loadLibrary() } else if (v) { S.name = v; remember() } drawNav(); closeModal() } }, 'Done')); i.focus(); i.select() }
 $('#grab').onclick = () => { app.classList.toggle('down'); setTimeout(() => stage.resize(), 260) }
 function render() {
   drawNav(); if (step === 'model') return
@@ -117,7 +120,8 @@ async function home() {
     had && el('button.act.go', { onclick: async () => { await dropGuest(); go('body') } }, el('i', { html: icon('person') }), el('span', {}, 'Keep working on ' + S.name, el('small', {}, 'Picks up where you left off')), el('i', { html: icon('chev', 17) })),
     cap('Pick a guy'), el('div.strip', {}, STARTERS.map(p => tile(p.name, thumb('start-' + p.id), false, () => begin({ ...clone(p.s), name: p.name })))),
     el('p.note', {}, 'Who needs a six-pack when you’ve got a keg?'),
-    cap('Your own 3D model'), el('button.act.own', { onclick: openGuest }, el('i', { html: icon('cube') }), el('span', {}, 'Open a GLB file', el('small', {}, 'Any model. If it has a skeleton, you can shape and pose it.')), el('i', { html: icon('chev', 17) })),
+    cap('My models'), library.length > 0 && el('div.grid', { style: 'margin-bottom:12px' }, library.map(m => tile(m.name, m.pic, false, () => openModel(m.id)))),
+    el('button.act.own', { onclick: addModels }, el('i', { html: icon('cube') }), el('span', {}, 'Add models', el('small', {}, 'A .glb, or a .zip with several. If it has a skeleton, you can shape and pose it.')), el('i', { html: icon('plus', 17) })),
     cap('My characters', el('button', { onclick: openPackage }, 'Open a shared one')),
     mine.length ? el('div.grid', {}, mine.map(([id, c]) => { const t = tile(c.state.name, c.thumb && URL.createObjectURL(c.thumb), false, () => savedMenu(id, c)); return t })) : el('p.note', {}, 'Characters you save show up here. Everything stays on this device.'),
     cap('Get more clothes, hair & hats'), act('down', 'MakeHuman asset packs', 'Hundreds of free items. Download a pack, tap once to add it.', packs),
@@ -256,11 +260,12 @@ function overlay() {
 }
 function nearJoint(e) { if (cur() !== 'library' || (guest && !guest.rigged)) return null; const r = cv().getBoundingClientRect(); let best = 30, hit = null; for (const k in JOINTS) { const v = spot(HANDLE[k.slice(0, -1)] + '.' + k.slice(-1)); if (!v) continue; const [x, y] = toScreen(v), d = Math.hypot(e.clientX - r.left - x, e.clientY - r.top - y); if (d < best) { best = d; hit = { k, v } } } return hit }
 function pull(e) {
+  const turn = guest ? -(G.turn || 0) * Math.PI / 2 : 0
   const [kind, i] = JOINTS[drag.k], j = drag.k.slice(0, -1), s = drag.k.slice(-1), n = stage.camera.getWorldDirection(new THREE.Vector3()), pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, drag.v), at = aim(e).intersectPlane(pl, new THREE.Vector3()); if (!at) return
   const from = spot(FROM[j] + '.' + s), len = from.distanceTo(drag.v), dir = at.sub(from), flat = Math.min(dir.length(), len * 0.999)
   // The finger gives two directions; the limb's own length says how far it must reach toward or away from the camera.
   const depth = drag.v.clone().sub(from).dot(n) < 0 ? -1 : 1, plane = dir.addScaledVector(n, -dir.dot(n)).setLength(Math.min(flat, len)); plane.addScaledVector(n, depth * Math.sqrt(Math.max(0, len * len - plane.lengthSq())))
-  const p = guest ? (G.pose.edit ||= clone(expand(G.pose.id))) : edit(); if (kind === 'arm' || kind === 'fore') plane.applyQuaternion(chestTurn(p).invert())
+  const p = guest ? (G.pose.edit ||= clone(expand(G.pose.id))) : edit(); plane.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); if (kind === 'arm' || kind === 'fore') plane.applyQuaternion(chestTurn(p).invert())
   p[kind][i] = plane.normalize().toArray(); change('pose')
 }
 const chestTurn = p => { const q = a => new THREE.Quaternion().setFromEuler(new THREE.Euler(a[0] * Math.PI / 180, a[1] * Math.PI / 180, -a[2] * Math.PI / 180, 'YXZ')); return q(p.hips).multiply(q(p.spine)) }
@@ -313,36 +318,80 @@ function packs() {
     ...PACKS.map(p => el('div.row', {}, el('div.t', {}, el('b', {}, p.title), el('small', {}, `${p.mb} MB · ${p.lic === 'CC0' ? 'free for any use' : 'credit the makers if you publish'}`)), el('a.chip', { href: p.page, target: '_blank', rel: 'noopener' }, 'See'), el('a.chip.on', { href: p.url, target: '_blank', rel: 'noopener', 'aria-label': 'Download ' + p.title }, 'Get'))),
     el('p.note', {}, el('a', { href: 'https://static.makehumancommunity.org/assets/assetpacks.html', target: '_blank', rel: 'noopener' }, 'Browse every pack on MakeHuman’s site'), '. Any clothes or hair pack from there works here too.'), el('button.btn', { style: 'width:100%', onclick: closeModal }, 'Done'))
 }
-async function addPack() {
-  const f = await pickFile('.zip,application/zip'); if (!f) return
+async function addPack(f) {
+  f = f instanceof Blob ? f : await pickFile('.zip,application/zip'); if (!f) return
   const bar = el('i'), msg = el('p.note', {}, 'Opening ' + f.name); modal(el('h2', {}, 'Adding clothes'), msg, el('div.bar', { style: 'width:100%' }, bar)); $('#modal').onclick = null
   try {
-    const zip = await openZip(f), items = listItems(zip); if (!items.length) throw new Error('No clothes or hair in that zip')
+    const zip = await openZip(f), items = listItems(zip); if (!items.length && zip.names.some(n => /\.(glb|gltf)$/i.test(n))) return addModels(f); if (!items.length) throw new Error('No clothes or hair in that zip')
     const slot = PACKS.find(p => f.name.startsWith(p.id))?.slot, bad = []; let ok = 0
     for (const [i, it] of items.entries()) { msg.textContent = `${it.name} (${i + 1} of ${items.length})`; bar.style.width = (100 * i) / items.length + '%'; try { const a = await importItem(zip, it, slot, C.h.N); await store.put('wear', a.id, a); ok++ } catch (e) { if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${it.name}: ${e.message}`) } }
     await loadWardrobe(); if (slot && slot !== 'hair') outfitSlot = slot
     modal(el('h2', {}, ok ? `${ok} new items` : 'Nothing could be added'), el('p.note', {}, ok ? 'They’re in your wardrobe now, and they’ll work offline.' : ''), bad.length > 0 && el('details', {}, el('summary', {}, `${bad.length} couldn’t be used`), el('div', {}, bad.map(b => el('p.note', {}, b)))), el('button.btn.go', { style: 'width:100%', onclick: () => { closeModal(); if (step === 'model') go(slot === 'hair' ? 'body' : 'outfit', slot === 'hair' ? 'hair' : 'wear'); else render() } }, 'Try them on'))
-  } catch (e) { modal(el('h2', {}, 'That didn’t work'), el('p.note', {}, e.message), el('button.btn', { style: 'width:100%', onclick: packs }, 'Back')) }
+  } catch (e) { modal(el('h2', {}, 'That didn’t work'), el('p.note', {}, e.message), el('button.btn', { style: 'width:100%', onclick: () => packs() }, 'Back')) }
 }
 const wearMenu = w => modal(el('h2', {}, w.name), cap('Where it goes'), chips([['top', 'Top'], ['bottom', 'Pants'], ['full', 'Full'], ['feet', 'Shoes'], ['hat', 'Hat'], ['face', 'Glasses'], ['hands', 'Gloves'], ['hair', 'Hair']], () => w.slot, async v => { const a = await store.get('wear', w.id); a.slot = v; await store.put('wear', w.id, a); C.imported.delete(w.id); await loadWardrobe(); w.slot = v }), act('trash', 'Remove from wardrobe', null, async () => { await store.del('wear', w.id); for (const k in S.wear) if (S.wear[k].id === w.id) delete S.wear[k]; if (S.hair.style === w.id) S.hair.style = 'buzz'; await done('wear hair'); await loadWardrobe(); closeModal(); render() }), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: () => { closeModal(); render() } }, 'Done'))
 const manage = () => modal(el('h2', {}, 'Downloaded items'), ...wardrobe.map(w => el('button.row', { style: 'width:100%;text-align:left', onclick: () => wearMenu(w) }, el('div.t', {}, el('b', {}, w.name), el('small', {}, w.slot)), el('i', { html: icon('chev', 17) }))))
 
 // ------------------------------------------------------------------ your own model
-let G = null
-async function openGuest() {
-  const f = await pickFile('.glb,model/gltf-binary'); if (!f) return
-  toast('Opening ' + f.name)
-  try { const g = await Guest.load(f, f.name.replace(/\.glb$/i, '')); await dropGuest(); guest = g; window.keggers.guest = g } catch (e) { console.error(e); return toast('That file couldn’t be opened: ' + e.message) }
-  const real = guest.size0 > 1 && guest.size0 < 2.6; G = { height: real ? guest.size0 * 100 : 178, overall: 0, belly: 0, chest: 0, arms: 0, legs: 0, morphs: {}, pose: { id: 'rest', edit: null } }
-  C.root.visible = false; C.set.visible = false; stage.scene.add(guest.group); view = 0; drawView(); go('body', 'shape')
+let G = null, library = [], loading = 0, carry = null // carry: the pose that follows you from model to model
+async function loadLibrary() { const old = library; library = (await models.list()).map(m => ({ ...m, pic: m.thumb ? URL.createObjectURL(m.thumb) : '' })); setTimeout(() => old.forEach(m => m.pic && URL.revokeObjectURL(m.pic)), 2000) }
+const fresh = g => { const real = g.size0 > 0.1 && g.size0 < 2.6; return { height: real ? g.size0 * 100 : 178, overall: 0, belly: 0, chest: 0, arms: 0, legs: 0, turn: 0, morphs: {}, pose: { id: 'rest', edit: null } } }
+async function addModels(f) {
+  f = f instanceof Blob ? f : await pickFile('.glb,.gltf,.zip,model/gltf-binary,application/zip'); if (!f) return
+  const bar = el('i'), msg = el('p.note', {}, 'Opening ' + f.name); modal(el('h2', {}, 'Adding models'), msg, el('div.bar', { style: 'width:100%' }, bar)); $('#modal').onclick = null
+  const bad = [], ids = []
+  try {
+    const found = await models.look(f); if (!found.models.length) return addPack(f)
+    for (const [i, m] of found.models.entries()) {
+      msg.textContent = found.models.length > 1 ? `${m.name} (${i + 1} of ${found.models.length})` : m.name; bar.style.width = (100 * (i + 0.3)) / found.models.length + '%'; await new Promise(r => setTimeout(r, 30))
+      let g; try { const blob = await m.get(); g = await Guest.load(blob, m.name); ids.push(await models.add(m.name, blob, await portrait(g), fresh(g))) } catch (e) { console.warn(m.name, e); if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${m.name}: ${e.message}`) } finally { g?.dispose() }
+    }
+    navigator.storage?.persist?.(); await loadLibrary()
+    if (ids.length === 1 && !bad.length && !found.wear) { closeModal(); return openModel(ids[0]) }
+    if (step === 'model') home()
+    modal(el('h2', {}, ids.length ? `${ids.length} new model${ids.length > 1 ? 's' : ''}` : 'Nothing could be added'), ids.length > 0 && el('div.grid', { style: 'margin:12px 0' }, library.filter(m => ids.includes(m.id)).map(m => tile(m.name, m.pic, false, () => openModel(m.id)))), bad.length > 0 && el('details', { open: !ids.length }, el('summary', {}, `${bad.length} couldn’t be opened`), el('div', {}, bad.map(b => el('p.note', {}, b)))), found.wear && act('hanger', 'Add the clothes too', 'This zip also has MakeHuman clothes', () => addPack(f)), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: closeModal }, 'Done'))
+  } catch (e) { await loadLibrary().catch(() => {}); if (step === 'model') home(); modal(el('h2', {}, 'That didn’t work'), el('p.note', {}, e.message), el('button.btn', { style: 'width:100%', onclick: closeModal }, 'OK')) }
 }
-async function dropGuest() { if (!guest) return; stage.scene.remove(guest.group); guest = null; window.keggers.guest = null; C.root.visible = true; await change('all') }
-function guestApply() { guest.shape(G); const seat = step === 'pose' && G.pose.id !== 'rest' ? G.pose.edit || expand(G.pose.id) : null; guest.pose(step === 'body' ? (guest.rigged && G.pose.id !== 'rest' ? expand('tpose') : null) : seat); guest.group.position.set(0, 0, 0); const b = guest.bounds(), c = b.getCenter(new THREE.Vector3()); guest.group.position.set(-c.x, -b.min.y, -c.z); guest.tall = b.max.y - b.min.y; C.set.clear(); stage.light(S.scene.light); guest.group.updateMatrixWorld(true); stage.touch() }
+/** A small picture of a model for its tile, taken in the studio while nothing else is showing. */
+async function portrait(g) {
+  const seen = [C.root.visible, C.set.visible, guest?.group.visible], cam = stage.camera, was = [cam.position.clone(), stage.orbit.target.clone(), stage.shot], b0 = bones
+  bones = false; C.root.visible = C.set.visible = false; if (guest) guest.group.visible = false; stage.scene.add(g.group)
+  try {
+    const f = fresh(g); g.shape(f); settle(g); const z = g.bounds().getSize(new THREE.Vector3()); cam.aspect = 1
+    const shot = { center: [0, z.y / 2, 0], h: z.y * 1.06, w: z.x * 1.04, d: z.z / 2, yaw: 0.3 }; stage.look(shot, true); stage.still(320, 320); cam.aspect = 1; stage.look(shot, true)
+    return await toBlob(stage.still(320, 320), 'image/webp', 0.85)
+  } finally { stage.scene.remove(g.group); [C.root.visible, C.set.visible] = seen; if (guest) guest.group.visible = seen[2]; bones = b0; stage.shot = was[2]; stage.resize(); cam.position.copy(was[0]); stage.orbit.target.copy(was[1]); stage.touch() }
+}
+/** Stand a model on the floor, centred. */
+function settle(g, turn = 0) { g.group.rotation.y = turn * Math.PI / 2; g.group.position.set(0, 0, 0); const b = g.bounds(), c = b.getCenter(new THREE.Vector3()); g.group.position.set(-c.x, -b.min.y, -c.z); g.tall = b.max.y - b.min.y; g.group.updateMatrixWorld(true) }
+async function openModel(id) {
+  const m = library.find(x => x.id === id), turn = ++loading; if (!m) return; closeModal(); if (guest?.id === id) return step === 'model' ? go('body', 'shape') : undefined
+  toast('Opening ' + m.name)
+  let g; try { const blob = await models.file(id); if (!blob) throw new Error('its file is missing'); g = await Guest.load(blob, m.name) } catch (e) { console.error(e); return toast(`${m.name} couldn’t be opened: ${e.message}`) }
+  if (turn !== loading) return g.dispose() // they already picked another one
+  await queue; if (!guest) carry = { id: S.pose.id, edit: S.pose.flip ? mirror(S.pose.edit || expand(S.pose.id)) : S.pose.edit }; else if (guest.rigged) carry = G.pose; const pose = step === 'pose' || step === 'share' ? carry : null
+  clearTimeout(saveT); if (guest) { models.update(guest.id, { look: clone(G) }).catch(() => {}); stage.scene.remove(guest.group); guest.dispose() } else store.put('kv', 'current', S).catch(() => {})
+  g.id = id; guest = g; window.keggers.guest = g; G = { ...fresh(g), ...clone(m.look || {}) }; if (pose && g.rigged) G.pose = clone(pose)
+  C.root.visible = false; C.set.visible = false; stage.scene.add(g.group); $('#toast').classList.remove('show')
+  step === 'model' ? (view = 0, drawView(), go('body', 'shape')) : go(step)
+}
+async function dropGuest() { loading++; if (!guest) return; clearTimeout(saveT); await models.update(guest.id, { look: clone(G) }).catch(() => {}); await queue; stage.scene.remove(guest.group); guest.dispose(); guest = null; window.keggers.guest = null; C.root.visible = true; C.set.visible = true; await loadLibrary(); await change('all') }
+async function builtIn() { closeModal(); await dropGuest(); if (step === 'model') go('body', 'shape'); else go(step) }
+/** Everyone you can switch to: the built-in guy first, then the added models. */
+function switcher() {
+  modal(el('h2', {}, 'Switch model'), el('div.grid', { style: 'margin:12px 0' }, tile(S.name, thumb('start-boss'), !guest, builtIn), library.map(m => tile(m.name, m.pic, guest?.id === m.id, () => openModel(m.id)))),
+    act('plus', 'Add models', 'A .glb, or a .zip with several', addModels, true), act('brush', 'Rename ' + (guest ? guest.name : S.name), null, nameHim), guest && act('trash', 'Remove ' + guest.name, 'Deletes it from Keggers. Your original file is not touched.', () => removeModel(guest.id)), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: closeModal }, 'Close'))
+}
+function drawFlip() { const on = step !== 'model' && library.length > 0; $('#prev').hidden = $('#next').hidden = !on }
+function flip(d) { const ids = [null, ...library.map(m => m.id)], id = ids[(ids.indexOf(guest?.id ?? null) + d + ids.length) % ids.length]; id ? openModel(id) : builtIn() }
+async function removeModel(id) { const m = library.find(x => x.id === id); if (!m || !confirm(`Remove ${m.name} from Keggers? Your original file is not touched.`)) return; closeModal(); await dropGuest(); await models.remove(id); await loadLibrary(); go(step) }
+function guestApply() { guest.shape(G); const seat = step !== 'body' && G.pose.id !== 'rest' ? G.pose.edit || expand(G.pose.id) : null; guest.pose(step === 'body' ? (guest.rigged && G.pose.id !== 'rest' ? expand('tpose') : null) : seat); settle(guest, G.turn); C.set.clear(); stage.light(S.scene.light); guest.group.updateMatrixWorld(true); stage.touch() }
 const gs = (k, l, o) => slider(l, () => G[k], v => (G[k] = v), 'x', o || { min: -1, max: 2, fmt: signed })
 const GUEST = {
   shape: () => { const i = guest.info; return [el('div.stats', {}, [['POINTS', i.verts.toLocaleString()], ['TRIANGLES', i.tris.toLocaleString()], ['BONES', i.bones], ['MATCHED', String(i.matched), guest.rigged ? 'Poseable' : '']].map(([a, v, x]) => el('div.stat', {}, el('small', {}, a), el('b', { style: 'font-size:15px' }, String(v)), x && el('em', {}, x)))),
     !guest.rigged && el('p.note', {}, i.bones ? `I couldn’t find these joints, so posing is off: ${i.missing.join(', ')}.` : 'This model has no skeleton, so it can’t be posed. You can still size it, light it and photograph it.'), i.clips > 0 && el('p.note', {}, `The file has ${i.clips} animation${i.clips > 1 ? 's' : ''}; Keggers doesn’t play them.`),
-    gs('height', 'Height', { min: 60, max: 230, step: 1, fmt: ft }), gs('overall', 'Fuller all over'), guest.rigged && [gs('belly', 'Belly'), gs('chest', 'Chest'), gs('arms', 'Arms'), gs('legs', 'Legs')],
+el('div.row', {}, el('div.t', {}, el('b', {}, 'Facing the wrong way?')), el('button.chip', { onclick: () => { G.turn = ((G.turn || 0) + 1) % 4; done('x').then(() => frame()) } }, 'Turn')),
+    gs('height', 'Height', { min: 10, max: 230, step: 1, fmt: ft }), gs('overall', 'Fuller all over'), guest.rigged && [gs('belly', 'Belly'), gs('chest', 'Chest'), gs('arms', 'Arms'), gs('legs', 'Legs')],
     guest.morphs.length > 0 && cap(`Sliders in this file (${guest.morphs.length})`), guest.morphs.slice(0, 200).map(m => slider(m, () => G.morphs[m] || 0, v => (G.morphs[m] = v), 'x')), guest.rigged && el('div.row', {}, el('div.t', {}, el('b', {}, 'T-pose'), el('small', {}, 'Off shows the pose it was saved in')), toggle(G.pose.id !== 'rest', () => { G.pose = { id: G.pose.id === 'rest' ? 'tpose' : 'rest', edit: null }; change('x'); render() }, 'T-pose')),
     el('p.note', {}, 'Hair, skin, tattoos and clothes work on the built-in guy only.')].flat(3) },
   none: () => el('p.note', {}, 'Your model keeps the clothes it came with. The wardrobe fits MakeHuman’s body, so it works on the built-in guy.'),
@@ -357,7 +406,7 @@ async function start() {
     stage = new Stage($('#stage')); $('#stage').append($('#overlay')); drawView()
     const [geo, list] = await Promise.all([loadGeo('assets/geo.bin', p => (bar.style.width = 8 + p * 72 + '%')), fetch('assets/sliders.json').then(r => r.json())]); sliders = list
     C = new Character(geo, stage); C.warn = toast; window.keggers = { get S() { return S }, C, stage, go, change, STARTERS, begin, POSES, GARMENTS, BEARDS }
-    wire(); await loadWardrobe().catch(() => {}); const had = await store.get('kv', 'current').catch(() => null); S = normalise(had || { ...clone(STARTERS[0].s), name: STARTERS[0].name }); lastSnap = JSON.stringify(S)
+    wire(); await loadWardrobe().catch(() => {}); await loadLibrary().catch(() => {}); const had = await store.get('kv', 'current').catch(() => null); S = normalise(had || { ...clone(STARTERS[0].s), name: STARTERS[0].name }); lastSnap = JSON.stringify(S)
     C.prep = { tpose: true, bare: true }; await C.skin.restore(S.paint); await loadInk(); bar.style.width = '92%'; await C.apply(S, 'all'); inkRedraw(); bar.style.width = '100%'
     await go('model'); $('#boot').classList.add('gone'); setTimeout(() => $('#boot').remove(), 500)
   } catch (e) { console.error(e); $('#boot p').textContent = /WebGL/i.test(e.message) ? 'This browser can’t show 3D. Try the latest Safari or Chrome.' : 'Couldn’t start: ' + e.message + '. Check your connection and reload.' }

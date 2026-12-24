@@ -1,6 +1,7 @@
 // "Open your own model": loads any GLB, works out which bones are which, and gives it body sliders and poses.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { solve } from './poses.js'
 
 // Canonical joint -> patterns for MakeHuman/AGI, Mixamo, Blender/Rigify, Unreal, VRM and friends.
@@ -31,7 +32,8 @@ const NEED = ['L', 'R'].flatMap(s => ['upperarm01', 'lowerarm01', 'wrist', 'uppe
 export class Guest {
   static async load(blob, name) {
     const buf = await blob.arrayBuffer()
-    const gltf = await new Promise((ok, no) => new GLTFLoader().parse(buf, '', ok, no))
+    const gltf = await new Promise((ok, no) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', ok, no)).catch(e => { throw /DRACO|KTX2/i.test(e.message) ? new Error('It uses Draco or KTX2 compression, which Keggers can’t read. Export it again without compression.') : e instanceof SyntaxError || e instanceof RangeError ? new Error('The file is damaged, or it isn’t really a 3D model') : e })
+    let any = false; gltf.scene?.traverse(o => { any ||= o.isMesh }); if (!any) throw new Error('There is no 3D shape in it')
     return new Guest(gltf, name)
   }
   constructor(gltf, name) {
@@ -58,6 +60,8 @@ export class Guest {
     for (const m of this.meshes) { verts += m.geometry.attributes.position.count; tris += (m.geometry.index?.count || m.geometry.attributes.position.count) / 3 }
     this.info = { meshes: this.meshes.length, verts, tris: Math.round(tris), bones: this.bones.length, matched: Object.keys(this.map).length, missing: this.missing, morphs: this.morphs.length, height: this.size0, clips: gltf.animations.length }
   }
+  /** Give the graphics memory back when switching to another model. */
+  dispose() { this.group.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); o.skeleton?.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) { m[k].source?.data?.close?.(); m[k].dispose() } m.dispose() } }) }
   bounds() { const b = new THREE.Box3(), v = new THREE.Vector3(); this.group.updateMatrixWorld(true); for (const m of this.meshes) { m.skeleton?.update(); const n = m.geometry.attributes.position.count, step = Math.max(1, Math.floor(n / 4000)); for (let i = 0; i < n; i += step) { m.getVertexPosition(i, v); b.expandByPoint(v.applyMatrix4(m.matrixWorld)) } } return b }
   /** How much each vertex belongs to arms, legs, belly, chest: from its bones when rigged. */
   regions() {

@@ -20,9 +20,11 @@ There is no build step. Serve the folder with any static server, for example `py
 
 Their server doesn't let web pages fetch the packs, so it takes two taps: **Get** downloads the zip from MakeHuman, then **Add a pack** opens it. Clothes, shoes, hats and hair are read from the zip and fitted to the body. Some packs are CC-BY: credit the makers if you publish pictures made with them.
 
-## Your own model
+## Your own models
 
-Any GLB opens. If its skeleton uses common bone names (MakeHuman, Mixamo, Rigify and similar) you can shape and pose it, and any sliders built into the file show up too. Wardrobe, skin, hair and tattoos are for the built-in guy only.
+**Add models** takes a `.glb`, or a `.zip` holding any number of `.glb` or `.gltf` models. They're saved in your browser. Tap the name at the top to switch between them and the built-in guy, or flip through with the arrows; the pose follows along, which makes it easy to compare. A zip can hold MakeHuman clothes as well.
+
+If a model's skeleton uses common bone names (MakeHuman, Mixamo, Rigify and similar) you can shape and pose it, and any sliders built into the file show up too. Draco and KTX2 compression aren't supported. Wardrobe, skin, hair and tattoos are for the built-in guy only.
 
 ## How it's put together
 
@@ -33,7 +35,7 @@ Any GLB opens. If its skeleton uses common bone names (MakeHuman, Mixamo, Rigify
 | `js/character.js` | Turns a saved character into a dressed, posed body |
 | `js/skin.js`, `fur.js`, `wear.js` | Skin, paint and tattoos; beards; fabric |
 | `js/poses.js`, `props.js`, `stage.js` | Poses, furniture and aids, camera and lights |
-| `js/guest.js`, `packs.js`, `store.js` | Your own GLB, asset packs, saving |
+| `js/guest.js`, `models.js`, `packs.js`, `store.js` | Your own models and their library, asset packs, saving |
 | `tools/build-assets.py`, `build-sliders.py` | Pack MakeHuman's data into `assets/` |
 | `tools/build-sw.py` | **Run after changing any file.** Refreshes the offline copy, or phones keep the old version |
 
