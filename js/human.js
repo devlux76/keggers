@@ -70,7 +70,7 @@ export class Human {
     const v = this.shape, t0 = this.template
     v.set(t0)
     for (const [name, k] of w) {
-      const t = this.target(name); if (!t) continue // a MakeHuman slider whose shape couldn't be downloaded
+      const t = this.target(name); if (!t) continue // a fine-tuning slider whose shape couldn't be loaded
       const { i, d } = t, n = i.length, q = k * Q
       for (let a = 0; a < n; a++) {
         const o = i[a] * 3
