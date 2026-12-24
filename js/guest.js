@@ -13,6 +13,7 @@ const RULES = {
 const LIMB = { clavicle: 'clavicle|shoulder|collar', upperarm01: 'upperarm01|upper_?arm|arm', lowerarm01: 'lowerarm01|lower_?arm|fore_?arm', wrist: 'wrist|hand', upperleg01: 'upperleg01|up_?leg|upper_?leg|thigh', lowerleg01: 'lowerleg01|lower_?leg|leg|shin|calf', foot: 'foot|ankle' }
 const clean = n => n.replace(/^(mixamorig|bip0?1?|def|org|j_bip|armature)[:_\-. ]*/i, '').replace(/^[lr]_(?=left|right)/i, '')
 function sideOf(n) {
+  const z = n.match(/^(.*[a-z\d])([LR])$/); if (z) return [z[2], z[1]] // "upperarm01.L" after the loader drops the dot
   const m = n.match(/^(l|r|left|right)[_\-. ]?(?=[a-z])/i) && !/^(leg|lower|lip|root|ring|rib)/i.test(n) ? n.match(/^(left|right|l(?=[_\-. A-Z])|r(?=[_\-. A-Z]))[_\-. ]?/i) : null
   if (m) return [m[1][0].toUpperCase(), n.slice(m[0].length)]
   const e = n.match(/[_\-. ]?(left|right|(?<=[_\-. ])l|(?<=[_\-. ])r)(?:_end)?$/i)
