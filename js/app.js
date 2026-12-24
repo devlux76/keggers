@@ -32,6 +32,19 @@ const cur = () => tab[step]
 let toastT, hintT
 const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200) }
 const hint = m => { const t = $('#hint'); t.textContent = m; t.classList.toggle('show', !!m); clearTimeout(hintT); if (m) hintT = setTimeout(() => t.classList.remove('show'), 4200) }
+/** Press and hold (or right-click) runs f; the tap that would follow is swallowed, and scrolling cancels it. */
+function hold(e, f) {
+  let t = 0, x = 0, y = 0; const stop = () => { clearTimeout(t); t = 0 }
+  const fire = () => {
+    stop(); const eat = c => { c.stopPropagation(); c.preventDefault() }, end = () => { removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true); setTimeout(() => removeEventListener('click', eat, true), 100) }
+    addEventListener('click', eat, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true); navigator.vibrate?.(12); f()
+  }
+  e.addEventListener('pointerdown', d => { stop(); if (d.button || !d.isPrimary) return; x = d.clientX; y = d.clientY; t = setTimeout(fire, 500) })
+  e.addEventListener('pointermove', d => { if (Math.hypot(d.clientX - x, d.clientY - y) > 10) stop() })
+  for (const k of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(k, stop)
+  e.addEventListener('contextmenu', c => { c.preventDefault(); if (t) fire(); else if ($('#modal').hidden || $('#modal').contains(e)) f() })
+  return e
+}
 function modal(...kids) { const m = $('#modal'), box = el('div', { role: 'dialog' }, ...kids); m.replaceChildren(box); m.hidden = false; m.onclick = e => { if (e.target === m) closeModal() }; return box }
 const closeModal = () => { $('#modal').hidden = true; $('#modal').replaceChildren() }
 const act = (ic, title, sub, onclick, go) => el('button.act' + (go ? '.go' : ''), { onclick }, el('i', { html: icon(ic) }), el('span', {}, title, sub && el('small', {}, sub)), el('i', { html: icon('chev', 17) }))
@@ -122,14 +135,24 @@ async function home() {
     had && el('button.act.go', { onclick: async () => { await dropGuest(); go('body') } }, el('i', { html: icon('person') }), el('span', {}, 'Keep working on ' + S.name, el('small', {}, 'Picks up where you left off')), el('i', { html: icon('chev', 17) })),
     cap('Pick a guy', el('button', { onclick: openPackage }, 'Open a shared one')), el('div.grid.guys', {},
       el('button.tile.add', { onclick: () => addModels() }, el('div.pic', { html: icon('plus', 34) }), el('span', {}, 'Add a model')),
-      [...library.map(m => [m.at, () => guyTile(m)]), ...mine.map(([id, c]) => [c.at, () => tile(c.state.name, c.thumb && URL.createObjectURL(c.thumb), false, () => savedMenu(id, c))])].sort((a, b) => b[0] - a[0]).map(x => x[1]()),
-      STARTERS.map(p => tile(p.name, thumb('start-' + p.id), false, () => begin({ ...clone(p.s), name: p.name })))),
-    el('p.note', {}, 'Who needs a six-pack when you’ve got a keg? Anything you add shows up here by itself: .glb, .obj, .stl, .ply, or a .zip of them. No skeleton needed. Everything stays on this device.'),
+      [...library.map(m => [m.at, () => guyTile(m)]), ...mine.map(([id, c]) => [c.at, () => hold(tile(c.state.name, c.thumb && URL.createObjectURL(c.thumb), false, () => savedMenu(id, c)), () => savedMenu(id, c))])].sort((a, b) => b[0] - a[0]).map(x => x[1]()),
+      STARTERS.map(p => hold(tile(p.name, thumb('start-' + p.id), false, () => begin({ ...clone(p.s), name: p.name, start: p.id })), () => toast(p.name + ' is built in and always starts fresh')))),
+    el('p.note', {}, 'Who needs a six-pack when you’ve got a keg? Anything you add shows up here by itself: .glb, .obj, .stl, .ply, or a .zip of them. No skeleton needed. Hold a guy to reset or remove him. Everything stays on this device.'),
     cap('Get more clothes, hair & hats'), act('down', 'MakeHuman asset packs', 'Hundreds of free items. Download a pack, tap once to add it.', packs),
   ].filter(Boolean))
 }
-const guyTile = (m, on = false) => { const t = tile(m.name, m.pic, on, () => openModel(m.id)); if (m.holes) t.append(el('i.flag', { title: 'Quality check' }, m.holes === 1 ? '1 hole' : m.holes + ' holes')); return t }
-const savedMenu = (id, c) => modal(el('h2', {}, c.state.name), act('person', 'Open', null, () => begin(c.state), true), act('share', 'Send to a friend', 'A small file they can open in Keggers', () => sharePackage(c.state)), act('trash', 'Delete', 'This can’t be undone', async () => { if (!confirm(`Delete ${c.state.name}? This can’t be undone.`)) return; await store.del('characters', id); closeModal(); home() }))
+const guyTile = (m, on = false) => { const t = hold(tile(m.name, m.pic, on, () => openModel(m.id)), () => guyMenu(m)); if (m.holes) t.append(el('i.flag', { title: 'Quality check' }, m.holes === 1 ? '1 hole' : m.holes + ' holes')); return t }
+const guyMenu = m => modal(el('h2', {}, m.name), act('undo', 'Reset to default', 'Back to how he was when you added him', () => resetModel(m.id)), act('trash', 'Remove', `Frees ${(m.size / 1e6).toFixed(1)} MB. Your original file is not touched.`, () => removeModel(m.id)))
+/** What a saved guy started as: the file a friend sent, or the built-in guy he was made from. */
+const origin = c => { const p = STARTERS.find(p => p.id === c.state.start); return c.first || (p && { ...clone(p.s), start: p.id }) }
+async function resetSaved(id, c) {
+  if (!confirm(`Reset ${c.state.name}? Your changes to him will be lost.`)) return; closeModal()
+  const state = normalise({ ...origin(c), name: c.state.name, id }), shot = c.first ? null : await fetch(thumb('start-' + state.start)).then(r => r.ok ? r.blob() : null).catch(() => null)
+  await store.put('characters', id, { ...c, state: clone(state), thumb: shot })
+  if (S.id === id) { S = state; ink = null; remember(); await C.skin.restore(S.paint); await loadInk(); await change('all'); inkRedraw() }
+  await home(); toast(c.state.name + ' is back to default')
+}
+const savedMenu = (id, c) => modal(el('h2', {}, c.state.name), act('person', 'Open', null, () => begin(c.state), true), act('share', 'Send to a friend', 'A small file they can open in Keggers', () => sharePackage(c.state)), origin(c) && act('undo', 'Reset to default', 'Back to how he started', () => resetSaved(id, c)), act('trash', 'Delete', 'This can’t be undone', async () => { if (!confirm(`Delete ${c.state.name}? This can’t be undone.`)) return; await store.del('characters', id); closeModal(); home() }))
 async function begin(s) { await dropGuest(); S = normalise(s); past = []; lastSnap = ''; remember(); past = []; $('#undo').disabled = true; ink = null; view = 0; drawView(); await C.skin.restore(S.paint); await loadInk(); C.prep = { tpose: true, bare: true }; await change('all'); inkRedraw(); go('body', 'shape') }
 async function openPackage() {
   const f = await pickFile('.json,.keg,application/json'); if (!f) return
@@ -137,7 +160,7 @@ async function openPackage() {
     const d = JSON.parse(await f.text()); let s = d.keggers ? d.character : d
     if (d.wear) for (const a of d.wear) await store.put('wear', a.id, await unpackWear(a))
     if (s && s.v !== 2) { if (s.bmi == null) throw 0; s = { name: 'Old friend', age: +s.age, weight: s.bmi / 80, muscle: s.muscle / 100, height: 155 + s.height * 0.45, tone: s.skin / 100 } } // files from the first Keggers
-    s = normalise(s); const id = (s.id = crypto.randomUUID()); await store.put('characters', id, { state: clone(s), at: Date.now(), thumb: null }); await loadWardrobe(); begin(s)
+    s = normalise(s); const id = (s.id = crypto.randomUUID()); await store.put('characters', id, { state: clone(s), first: clone(s), at: Date.now(), thumb: null }); await loadWardrobe(); begin(s)
   } catch { toast('That file isn’t a Keggers character') }
 }
 
@@ -295,7 +318,7 @@ async function setPicture() {
     const pic = await toBlob(await quiet(() => stage.still(360, 360)), 'image/webp', 0.85); await models.update(id, { look, thumb: pic }); await loadLibrary(); toast('New picture for ' + name + ' on Pick a Guy')
   } catch (e) { console.error(e); toast('That picture couldn’t be saved') }
 }
-async function saveCharacter() { const c = await quiet(() => stage.still(360, 360)); const id = S.id || (S.id = crypto.randomUUID()); await store.put('characters', id, { at: Date.now(), state: clone(S), thumb: await toBlob(c, 'image/webp', 0.85) }); remember(); navigator.storage?.persist?.(); toast(S.name + ' saved to My Characters') }
+async function saveCharacter() { const c = await quiet(() => stage.still(360, 360)); const id = S.id || (S.id = crypto.randomUUID()); await store.put('characters', id, { ...(await store.get('characters', id)), at: Date.now(), state: clone(S), thumb: await toBlob(c, 'image/webp', 0.85) }); remember(); navigator.storage?.persist?.(); toast(S.name + ' saved to My Characters') }
 const b64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b) }), KEYS = { refs: Uint16Array, w: Float32Array, off: Float32Array, uv: Float32Array, vert: Uint16Array, idx: Uint16Array, hide: Uint16Array }
 async function packWear(a) { const o = { ...a }; delete o.pic; for (const k in KEYS) o[k] = await b64(new Blob([a[k]])); for (const k of ['diffuse', 'normal', 'thumb']) o[k] = a[k] ? await b64(a[k]) : null; return o }
 async function unpackWear(o) { const a = { ...o }, blob = u => { if (!/^data:/.test(u)) throw new Error('bad file'); return fetch(u).then(r => r.blob()) }; for (const k in KEYS) a[k] = new KEYS[k](await (await blob(o[k])).arrayBuffer()); for (const k of ['diffuse', 'normal', 'thumb']) a[k] = o[k] ? await blob(o[k]) : null; if (!/^my-/.test(a.id)) throw new Error('bad file'); return a }
@@ -399,12 +422,12 @@ async function portrait(g) {
 }
 /** Stand a model on the floor, centred. */
 function settle(g, turn = 0) { g.group.rotation.y = turn * Math.PI / 2; g.group.position.set(0, 0, 0); const b = g.bounds(), c = b.getCenter(new THREE.Vector3()); g.group.position.set(-c.x, -b.min.y, -c.z); g.tall = b.max.y - b.min.y; g.group.updateMatrixWorld(true) }
-async function openModel(id) {
+async function openModel(id, plain) { // plain: leave out the pose that follows you between models
   const m = library.find(x => x.id === id), turn = ++loading; if (!m) return; closeModal(); if (guest?.id === id) return step === 'model' ? go('body', 'shape') : undefined
   toast('Opening ' + m.name)
   let g; try { const blob = await models.file(id); if (!blob) throw new Error('its file is missing'); g = await Guest.load(blob, m.name) } catch (e) { console.error(e); return toast(`${m.name} couldn’t be opened: ${e.message}`) }
   if (turn !== loading) return g.dispose() // they already picked another one
-  await queue; if (!guest) carry = { id: S.pose.id, edit: S.pose.flip ? mirror(S.pose.edit || expand(S.pose.id)) : S.pose.edit }; else if (guest.rigged) carry = G.pose; const pose = step === 'pose' || step === 'share' ? carry : null
+  await queue; if (!guest) carry = { id: S.pose.id, edit: S.pose.flip ? mirror(S.pose.edit || expand(S.pose.id)) : S.pose.edit }; else if (guest.rigged) carry = G.pose; const pose = !plain && (step === 'pose' || step === 'share') ? carry : null
   clearTimeout(saveT); if (guest) { models.update(guest.id, { look: clone(G) }).catch(() => {}); stage.scene.remove(guest.group); guest.dispose() } else store.put('kv', 'current', S).catch(() => {})
   ring = null; g.id = id; guest = g; window.keggers.guest = g; G = { ...fresh(g), ...clone(m.look || {}) }; if (pose && g.rigged) G.pose = clone(pose)
   tailor?.strip(); tailor = new Tailor(C, g); g.shape(fresh(g)); settle(g, 0); holes = checkup(g); if ((m.holes || 0) !== holes.length) { m.holes = holes.length; models.update(id, { holes: holes.length }).catch(() => {}) } setParts()
@@ -421,7 +444,13 @@ async function switcher() {
 }
 function drawFlip() { const on = step !== 'model' && library.length > 0; $('#prev').hidden = $('#next').hidden = !on }
 function flip(d) { const ids = [null, ...library.map(m => m.id)], id = ids[(ids.indexOf(guest?.id ?? null) + d + ids.length) % ids.length]; id ? openModel(id) : builtIn() }
-async function removeModel(id) { const m = library.find(x => x.id === id); if (!m || !confirm(`Remove ${m.name} from Keggers? Your original file is not touched.`)) return; closeModal(); await dropGuest(); await models.remove(id); await loadLibrary(); go(step) }
+async function removeModel(id) { const m = library.find(x => x.id === id); if (!m || !confirm(`Remove ${m.name} from Keggers? Your original file is not touched.`)) return; closeModal(); if (guest?.id === id) await dropGuest(); await models.remove(id); await loadLibrary(); go(step); toast(m.name + ' removed') }
+async function resetModel(id) {
+  const m = library.find(x => x.id === id); if (!m || !confirm(`Reset ${m.name}? Your sliders, outfit, pose and picture for him will be lost.`)) return; closeModal()
+  const open = guest?.id === id; if (open) await dropGuest(); let g
+  try { g = await Guest.load(await models.file(id), m.name); await models.update(id, { look: fresh(g), thumb: await portrait(g) }); toast(m.name + ' is back to default') } catch (e) { console.error(e); toast(`${m.name} couldn’t be reset: ${e.message}`) } finally { g?.dispose() }
+  await loadLibrary(); if (step === 'model') home(); else if (open) openModel(id, true)
+}
 async function guestApply() {
   const g = guest; g.shape(G); setParts()
   await tailor.dress(G, () => { if (g.rigged) { g.pose(expand('tpose')); settle(g, 0) } else { g.pose(null); settle(g, G.turn) } }).catch(e => { console.error(e); toast('Those clothes wouldn’t fit: ' + e.message) }); if (g !== guest) return

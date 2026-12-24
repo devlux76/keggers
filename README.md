@@ -26,6 +26,7 @@ Tap **Add a model** (or drop files on the page) and pick `.glb`, `.obj`, `.stl` 
 
 - **No skeleton needed.** A bare mesh can be viewed, sized, dressed and photographed. With a skeleton it can also be posed.
 - **Dressing.** An invisible MakeHuman body is stretched to match the model, and the wardrobe is fitted to that (`js/tailor.js`). Under **Outfit → Parts** you can switch off clothes the model came with, loosen the fit, or say how the arms are held if sleeves land in the wrong place.
+- **Hold a tile** (or right-click) to reset a model to how it was when you added it, or remove it and free its space.
 - **Tile pictures.** The camera button makes the current view that model's picture on Pick a Guy. A built-in guy is saved at the same time.
 - **Quality check.** Each model is checked for holes when it is added (`js/checkup.js`). Tiles show a red badge, and **Body → Shape → Show** points the camera at each hole. Sleeve and neck openings, eye sockets and holes covered by something solid are not counted. It doesn't look for other faults.
 - Tap the name at the top to switch between models, or use the arrows.
