@@ -99,6 +99,16 @@
       background: #333;
       border-color: #666;
     }
+    button.export {
+      padding: 12px 18px;
+      background: #333;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      cursor: pointer;
+      margin: 8px 0;
+    }
     .note {
       margin-top: 16px;
       font-size: 12px;
@@ -118,6 +128,7 @@
       <div class="tab" data-tab="skin">Skin</div>
       <div class="tab" data-tab="pose">Pose</div>
       <div class="tab" data-tab="furniture">Furniture</div>
+      <div class="tab" data-tab="export">Export</div>
     </div>
 
     <div class="panel active" id="panel-body">
@@ -205,6 +216,11 @@
       <div class="note">Al Bundy on the couch mode coming.</div>
     </div>
 
+    <div class="panel" id="panel-export">
+      <button class="export" id="export-png">Export PNG (cameo shot)</button>
+      <div class="note">Downloads the current viewport as a PNG. GLB / scene export later if we add a real mesh.</div>
+    </div>
+
     <div class="note">
       No login. No subscription. Everything stays on this device after the first model load.<br>
       Built for the guys who don't show up in the usual filters.
@@ -228,7 +244,7 @@
     const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
     camera.position.set(0, 1.4, 3.2);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
@@ -250,7 +266,6 @@
     head.position.y = 1.55;
     body.add(head);
 
-    // skin condition overlays
     const vitiligoPatches = [];
     for (let i = 0; i < 5; i++) {
       const p = new THREE.Mesh(
@@ -303,7 +318,6 @@
     rightLeg.position.x = 0.1;
     body.add(rightLeg);
 
-    // disability props
     const wheelchair = new THREE.Group();
     const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.4), new THREE.MeshStandardMaterial({ color: 0x222 }));
     seatW.position.y = 0.45;
@@ -313,7 +327,6 @@
     const wheelR = wheelL.clone();
     wheelR.position.x = 0.28;
     wheelchair.add(seatW, wheelL, wheelR);
-    wheelchair.position.set(0, 0, 0);
     wheelchair.visible = false;
     scene.add(wheelchair);
 
@@ -386,7 +399,6 @@
         head.scale.setScalar(1);
       }
 
-      // disability
       wheelchair.visible = disability === 'wheelchair';
       crutches.visible = disability === 'crutches';
       prosthetic.visible = disability === 'prosthetic';
@@ -401,7 +413,6 @@
         pose = 'sit';
       }
 
-      // pose
       if (pose === 'tpose') {
         leftArm.rotation.z = 1.4;
         rightArm.rotation.z = -1.4;
@@ -438,7 +449,6 @@
         body.rotation.z = 0;
       }
 
-      // skin conditions
       vitiligoPatches.forEach(p => p.visible = skinCond === 'vitiligo');
       portWine.visible = skinCond === 'port';
 
@@ -506,6 +516,14 @@
     });
     wireChips('skin-chips', 'skin', s => { skinCond = s; updateMorph(); });
     wireChips('disability-chips', 'dis', d => { disability = d; updateMorph(); });
+
+    document.getElementById('export-png').onclick = () => {
+      renderer.render(scene, camera);
+      const link = document.createElement('a');
+      link.download = 'keggers-cameo.png';
+      link.href = renderer.domElement.toDataURL('image/png');
+      link.click();
+    };
 
     ['bmi', 'age', 'hairline', 'waist'].forEach(id => {
       document.getElementById(id).addEventListener('input', updateMorph);
