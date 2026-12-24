@@ -30,11 +30,12 @@
     #viewport {
       flex: 1;
       background: #111;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #666;
-      font-size: 14px;
+      position: relative;
+    }
+    #viewport canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
     .sheet {
       background: #161616;
@@ -87,7 +88,7 @@
 </head>
 <body>
   <header>Keggers</header>
-  <div id="viewport">3D viewport goes here<br><small>local model, no cloud</small></div>
+  <div id="viewport"></div>
   <div class="sheet">
     <div class="tabs">
       <div class="tab active">Body</div>
@@ -98,23 +99,160 @@
       <div class="tab">Furniture</div>
     </div>
     <div class="slider-row">
-      <label>BMI <span>normal</span></label>
-      <input type="range" min="0" max="100" value="55">
+      <label>BMI <span id="bmi-val">normal</span></label>
+      <input id="bmi" type="range" min="0" max="100" value="55">
     </div>
     <div class="slider-row">
-      <label>Age <span>45</span></label>
-      <input type="range" min="18" max="80" value="45">
+      <label>Age <span id="age-val">45</span></label>
+      <input id="age" type="range" min="18" max="80" value="45">
     </div>
     <div class="slider-row">
-      <label>Hairline <span>receding</span></label>
-      <input type="range" min="0" max="100" value="40">
+      <label>Hairline <span id="hair-val">receding</span></label>
+      <input id="hairline" type="range" min="0" max="100" value="40">
     </div>
     <div class="note">
       No login. No subscription. Everything stays on this device after the first model load.<br>
       Built for the guys who don't show up in the usual filters.
     </div>
   </div>
-  <script>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const container = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111111);
+
+    const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+    camera.position.set(0, 1.4, 3.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    // lights
+    scene.add(new THREE.AmbientLight(0x404040, 2));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
+    dir.position.set(2, 4, 3);
+    scene.add(dir);
+
+    // simple humanoid group
+    const body = new THREE.Group();
+    scene.add(body);
+
+    const skin = new THREE.MeshStandardMaterial({ color: 0xc9a88a, roughness: 0.7 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x222222 });
+
+    // head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 16), skin);
+    head.position.y = 1.55;
+    body.add(head);
+
+    // hair (simple)
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), dark);
+    hair.position.y = 1.62;
+    body.add(hair);
+
+    // torso
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.55, 20), skin);
+    torso.position.y = 1.15;
+    body.add(torso);
+
+    // arms
+    const armGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.55, 12);
+    const leftArm = new THREE.Mesh(armGeo, skin);
+    leftArm.position.set(-0.32, 1.15, 0);
+    leftArm.rotation.z = 0.15;
+    body.add(leftArm);
+    const rightArm = leftArm.clone();
+    rightArm.position.x = 0.32;
+    rightArm.rotation.z = -0.15;
+    body.add(rightArm);
+
+    // legs
+    const legGeo = new THREE.CylinderGeometry(0.08, 0.07, 0.75, 12);
+    const leftLeg = new THREE.Mesh(legGeo, skin);
+    leftLeg.position.set(-0.1, 0.4, 0);
+    body.add(leftLeg);
+    const rightLeg = leftLeg.clone();
+    rightLeg.position.x = 0.1;
+    body.add(rightLeg);
+
+    // ground
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(2, 32), new THREE.MeshStandardMaterial({ color: 0x1a1a1a }));
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    // morph functions
+    function updateMorph() {
+      const bmi = parseFloat(document.getElementById('bmi').value);
+      const age = parseFloat(document.getElementById('age').value);
+      const hairline = parseFloat(document.getElementById('hairline').value);
+
+      // BMI scales torso width and slightly legs
+      const scale = 0.7 + (bmi / 100) * 0.8;
+      torso.scale.x = scale;
+      torso.scale.z = scale * 0.9;
+      leftLeg.scale.x = 0.85 + (bmi / 200);
+      rightLeg.scale.x = leftLeg.scale.x;
+
+      // age slight forward lean + lower head a bit
+      const lean = (age - 30) * 0.004;
+      body.rotation.x = lean;
+      head.position.y = 1.55 - (age - 40) * 0.001;
+
+      // hairline: shrink hair sphere and raise it
+      const hairScale = 1 - (hairline / 100) * 0.55;
+      hair.scale.setScalar(Math.max(0.3, hairScale));
+      hair.position.y = 1.62 + (hairline / 100) * 0.08;
+
+      // labels
+      document.getElementById('bmi-val').textContent = bmi < 35 ? 'lean' : bmi < 60 ? 'normal' : bmi < 80 ? 'dad bod' : 'keg';
+      document.getElementById('age-val').textContent = age;
+      document.getElementById('hair-val').textContent = hairline < 30 ? 'full' : hairline < 60 ? 'receding' : 'balding';
+    }
+
+    ['bmi', 'age', 'hairline'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateMorph);
+    });
+    updateMorph();
+
+    // resize
+    function onResize() {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+    window.addEventListener('resize', onResize);
+
+    // simple orbit
+    let dragging = false;
+    let prev = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; prev.x = e.clientX; prev.y = e.clientY; });
+    renderer.domElement.addEventListener('pointerup', () => dragging = false);
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      body.rotation.y += dx * 0.01;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js');
     }
