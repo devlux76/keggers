@@ -5,16 +5,16 @@ import { Skin } from './skin.js'
 import { Fur, BEARDS } from './fur.js'
 import { GARMENTS, clothMaterial, styleCloth } from './wear.js'
 import { POSES, expand, applyPose, mirror } from './poses.js'
-import { SEATS, furniture, aid, prosthesis, mug, livingRoom } from './props.js'
+import { SEATS, furniture, aid, prosthesis, socket, mug, livingRoom } from './props.js'
 import * as store from './store.js'
 
 const TARGETS = 'https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/'
 export const DEFAULT = {
-  v: 2, name: 'New guy', age: 45, height: 178, weight: 0.62, muscle: 0.45, african: 1, asian: 1, european: 1, headShape: 'natural',
+  v: 2, name: 'New guy', age: 45, height: 178, weight: 0.62, muscle: 0.45, curves: 0, african: 1, asian: 1, european: 1, headShape: 'natural',
   shape: { belly: 0.35 }, more: {}, expression: {},
   tone: 0.34, warmth: 0.5, eyes: 'brown', brows: 'eyebrow009', conditions: { port: 0, portAt: 'Forehead (left)', vitiligo: 0, freckles: 0, ageSpots: 0, rosy: 0.35 },
   hair: { style: 'short04', color: '#2a201a', gray: 0.15, line: 0.25, beard: 'full', beardLen: 0.3, beardDens: 0.75, body: 0.45, pattern: 0.4 },
-  tattoos: [], paint: null, limbs: { armL: 'full', armR: 'full', legL: 'full', legR: 'full' },
+  tattoos: [], paint: null, limbs: { armL: 'full', armR: 'full', legL: 'full', legR: 'full' }, cut: { armL: 'mid', armR: 'mid', legL: 'mid', legR: 'mid' }, // cut: where a limb ends
   wear: { top: { id: 'tee' }, bottom: { id: 'jeans' }, feet: { id: 'shoes5' } },
   pose: { id: 'casual', edit: null, flip: false }, scene: { room: 'studio', furn: 'none', light: 'studio', mobility: 'none' },
 }
@@ -22,13 +22,15 @@ export const clone = o => JSON.parse(JSON.stringify(o))
 /** Fill gaps in an older or hand-made character, and keep numbers in range. Adults only. */
 export function normalise(s) {
   const d = clone(DEFAULT), o = { ...d, ...clone(s || {}) }
-  for (const k of ['conditions', 'hair', 'limbs', 'pose', 'scene']) o[k] = { ...d[k], ...(s?.[k] || {}) }
+  for (const k of ['conditions', 'hair', 'limbs', 'cut', 'pose', 'scene']) o[k] = { ...d[k], ...(s?.[k] || {}) }
   const lim = (k, a, b) => (o[k] = Math.min(b, Math.max(a, Number.isFinite(+o[k]) ? +o[k] : d[k])))
-  lim('age', 18, 90); lim('height', 140, 215); lim('weight', 0, 1.5); lim('muscle', 0, 1); lim('tone', 0, 1); lim('warmth', 0, 1); o.name = String(o.name).slice(0, 40)
+  lim('age', 18, 90); lim('height', 140, 215); lim('weight', 0, 1.5); lim('muscle', 0, 1); lim('curves', 0, 1); lim('tone', 0, 1); lim('warmth', 0, 1); o.name = String(o.name).slice(0, 40)
   if (!Array.isArray(o.tattoos)) o.tattoos = []
   return o
 }
 
+/** The bone where a shortened limb stops: at the wrist or ankle, below the elbow or knee, or above it. */
+const cutAt = (k, level) => ({ end: k[0] === 'a' ? 'wrist' : 'foot', mid: `lower${k.slice(0, 3)}02`, high: `upper${k.slice(0, 3)}02` })[level || 'mid'] + '.' + k.slice(-1)
 export class Character {
   constructor(geo, stage) {
     this.geo = geo; this.stage = stage; this.tex = new Map(); this.imported = new Map(); this.tattooImages = new Map()
@@ -111,8 +113,11 @@ export class Character {
   async dress(s) {
     const want = new Map(), w = this.prep.bare ? {} : s.wear
     if (!w.full && !w.bottom) want.set('boxers', { id: 'boxers' })
+    if (this.h.meshes.has('w.boxers')) this.h.meshes.get('w.boxers').visible = true
+    if (!w.full && w.bottom?.id === 'skirt') want.set('boxers', { id: 'boxers' })
+    if (!w.full && !w.top && (s.curves > 0.2 || s.shape.cup > 0.1)) want.set('croptop', { id: 'croptop' })
     for (const slot of ['full', 'bottom', 'top', 'feet', 'hat', 'face', 'hands']) { if (w.full && (slot === 'bottom' || slot === 'top')) continue; if (w[slot]) want.set(w[slot].id, w[slot]) }
-    const run = (this.run = (this.run || 0) + 1), hide = []
+    const run = (this.run = (this.run || 0) + 1), worn = []
     for (const name of [...this.h.meshes.keys()]) if (name.startsWith('w.') && !want.has(name.slice(2))) this.h.drop(name)
     for (const [id, o] of want) {
       const g = await this.garment(id); if (!g || run !== this.run) { if (run !== this.run) return; continue }
@@ -122,13 +127,25 @@ export class Character {
         const mat = clothMaterial(); mat.map = map; if (nrm) { nrm.colorSpace = THREE.NoColorSpace; nrm.needsUpdate = true; mat.normalMap = nrm }
         if (g.mine) mat.alphaTest = 0.4
         m = this.h.mesh('w.' + id, mat, { scale: g.scale, layer: { top: 0.06, hat: 0.02, feet: 0.03 }[g.slot] || 0 }); m.userData.avg = map ? this.average(map, m) : 1
-        mat.polygonOffset = true; mat.polygonOffsetFactor = g.slot === 'bottom' ? 0 : -1; mat.polygonOffsetUnits = g.slot === 'bottom' ? -450 : -750 // cloth wins over skin that is within a few millimetres
+        mat.polygonOffset = true; mat.polygonOffsetFactor = g.slot === 'bottom' || g.slot === 'under' ? 0 : -1; mat.polygonOffsetUnits = { bottom: -450, under: -200 }[g.slot] || -750 // cloth wins over skin that is within a few millimetres
       }
       GARMENTS[id] ? styleCloth(m.material, id, o, m.userData.avg) : styleCloth(m.material, 'shoes1', o, m.userData.avg)
       if (!GARMENTS[id]) { m.material.userData.u.keep.value = o.color ? 0 : 1; if (o.color) m.material.userData.u.tint.value.set(o.color) }
-      hide.push(this.geo.get(`w.${id}.hide`))
+      worn.push([m, g.slot, this.geo.get(`w.${id}.hide`)])
     }
-    this.h.hideSkin(hide); 
+    this.h.hideSkin(this.trim(worn, s))
+  }
+  /** Socks stop inside the trouser leg, and there is no shoe or glove where there is no foot or hand. Returns the skin to hide. */
+  trim(worn, s) {
+    const low = Math.min(...worn.filter(w => w[1] === 'bottom' || w[1] === 'full').map(([m]) => { const T = m.geometry.attributes.tpos.array; let y = 1e9; for (let i = 1; i < T.length; i += 3) y = Math.min(y, T[i]); return y })), T0 = this.h.template
+    return worn.map(([m, slot, skin]) => {
+      if (m.name === 'w.skirt') return []
+      if (slot !== 'feet' && slot !== 'hands') return skin
+      const k = slot === 'feet' ? 'leg' : 'arm', gone = x => s.limbs[k + (x > 0 ? 'L' : 'R')] !== 'full', T = m.geometry.attributes.tpos.array
+      const full = (m.geometry.userData.full ||= m.geometry.index.array.slice()), out = [], under = i => slot === 'feet' && T[i * 3 + 1] > low + 0.08
+      for (let i = 0; i < full.length; i += 3) { const a = full[i], b = full[i + 1], c = full[i + 2]; if (!gone(T[a * 3]) && !(under(a) && under(b) && under(c))) out.push(a, b, c) }
+      m.geometry.setIndex(out); return skin.filter(i => !gone(T0[i * 3]))
+    })
   }
   average(t, m) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 64, 64); const d = x.getImageData(0, 0, 64, 64).data, uv = m.geometry.attributes.uv.array; let s = 0, n = 0; for (let i = 0; i < uv.length; i += 6) { const o = ((63 - Math.floor((((uv[i + 1] % 1) + 1) % 1) * 63)) * 64 + Math.floor((((uv[i] % 1) + 1) % 1) * 63)) * 4; s += (d[o] * .3 + d[o + 1] * .59 + d[o + 2] * .11) / 255; n++ } return Math.max(0.05, (s / n) ** 2.2) }
 
@@ -159,9 +176,12 @@ export class Character {
     ;[1, -1].forEach((out, i) => { const f = p.fore[i], a = p.arm[i]; if (-f[0] * out > 0.4 && f[2] > 0 && a[1] < 0) { p.arm[i] = [a[0] + out * 0.12 * k, a[1], a[2] + 0.55 * k]; p.fore[i] = [f[0], f[1], f[2] + 0.12 * k] } })
     return p
   }
+  /** Sitting in a skirt, the knees go together. */
+  knees(p) { const y = p.thigh.reduce((n, v) => n + v[1], 0) / p.thigh.length; p.thigh = [1, -1].map(o => [o * -0.07, y, 1]); p.shin = [1, -1].map(o => [o * 0.02, -1, 0.15]) }
   stand(s) {
-    const p = this.poseNow(s), h = this.h; this.pose = p
-    h.group.position.set(0, 0, 0); applyPose(h, p); this.limb(s)
+    const p = this.poseNow(s), h = this.h; if (p.seat && s.wear.bottom?.id === 'skirt' && !s.pose.edit && !this.prep.bare) this.knees(p); this.pose = p
+    h.group.position.set(0, 0, 0); this.turns = applyPose(h, p); this.limb(s)
+    if (s.wear.bottom?.id === 'skirt' && !this.prep.bare) { const u = h.meshes.get('w.boxers'); if (u) u.visible = !!p.seat }
     const P = h.posed(this.body), T = this.body.geometry.attributes.tpos.array
     const chair = s.scene.mobility === 'wheelchair' ? 'wheelchair' : s.scene.furn, seat = p.seat && !this.prep.tpose
     let y = 0, z = 0
@@ -171,29 +191,43 @@ export class Character {
       const S = SEATS[chair] || { h: 0.46, z: 0 }; y = S.h - low
       const backAt = { couch: -0.27, armchair: -0.27, chair: -0.19, stool: -0.14, wheelchair: -0.23 }[chair] ?? -0.2
       z = backAt - back + ({ slouch: 0.2, front: 0.2, up: 0.06 }[p.seat] || 0.02) * (chair === 'couch' || chair === 'armchair' ? 1 : 0.4)
+      if (chair === 'couch' || chair === 'armchair') { // short legs: scoot forward until the shins clear the front of the seat
+        let shin = 1e9; for (let i = 0; i < P.length; i += 3) if (T[i + 1] < -4.4 && T[i + 1] > -6.8 && P[i + 1] + y < 0.36 && P[i + 2] < shin) shin = P[i + 2]
+        if (shin < 1e8) z += Math.min(0.3, Math.max(0, 0.37 - shin - z))
+      }
       let feet = 1e9; for (let i = 1; i < P.length; i += 3) if (T[i] < -6.8 && P[i] < feet) feet = P[i]
+      for (const f of this.metalFeet(s)) feet = Math.min(feet, f)
       if (feet + y < 0) y = -feet // tall legs push up off a low seat
-    } else { let low = 1e9; for (let i = 1; i < P.length; i += 3) if (P[i] < low) low = P[i]; y = -low; if (this.prep.tpose) z = 0; else if (s.scene.furn === 'couch' || s.scene.furn === 'armchair') z = 0.62; else if (s.scene.furn !== 'none') z = 0.35 }
+    } else { let low = 1e9; for (let i = 1; i < P.length; i += 3) if (P[i] < low) low = P[i]; for (const f of this.metalFeet(s)) low = Math.min(low, f); y = -low; if (this.prep.tpose) z = 0; else if (s.scene.furn === 'couch' || s.scene.furn === 'armchair') z = 0.62; else if (s.scene.furn !== 'none') z = 0.35 }
     if (this.h.meshes.has('w.' + s.wear.feet?.id) && !this.prep.bare) y += seat ? 0 : 0.012
     h.group.position.set(0, y, z); h.group.updateMatrixWorld(true)
     this.holdings(s, p); this.set.visible = !this.prep.tpose; this.stage.floor.visible = true
   }
   limb(s) {
-    for (const [k, lo, hi] of [['armL', 'lowerarm01.L', 'lowerarm02.L'], ['armR', 'lowerarm01.R', 'lowerarm02.R'], ['legL', 'lowerleg01.L', 'lowerleg02.L'], ['legR', 'lowerleg01.R', 'lowerleg02.R']]) {
-      const cut = s.limbs[k] !== 'full'; this.h.bone[hi].scale.setScalar(cut ? 0.001 : 1)
-    }
+    for (const k in s.limbs) { const c = s.limbs[k] !== 'full' && cutAt(k, s.cut[k]); for (const l of ['end', 'mid', 'high']) this.h.bone[cutAt(k, l)].scale.setScalar(c === cutAt(k, l) ? 0.001 : 1) }
+  }
+  /** How low each prosthetic foot reaches in this pose. */
+  metalFeet(s) {
+    const h = this.h, at = n => h.head[h.at[n]]; h.group.updateMatrixWorld(true)
+    return ['L', 'R'].filter(d => s.limbs['leg' + d] === 'prosthetic').map(d => at('foot.' + d).clone().sub(at('lowerleg01.' + d)).applyQuaternion(this.turns['lowerleg01.' + d]).add(at('lowerleg01.' + d).clone().sub(at('upperleg01.' + d)).applyMatrix4(h.bone['upperleg01.' + d].matrixWorld)).y - 0.075)
   }
   holdings(s, p) {
     this.aids.clear(); const h = this.h, V = () => new THREE.Vector3()
-    for (const [k, kind] of [['armL', 'arm'], ['armR', 'arm'], ['legL', 'leg'], ['legR', 'leg']]) {
+    const rest = n => h.head[h.at[n]], spin = n => h.group.getWorldQuaternion(new THREE.Quaternion()).multiply(this.turns[n])
+    // How thick the limb is where the socket sits.
+    const thick = (from, ax, bone, wide) => { const T = this.body.geometry.attributes.position.array, J = this.body.geometry.attributes.skinIndex.array, q = V(); let r = 0, n = 0, most = 0; for (let i = 0; i < T.length; i += 3) if (bone.includes(J[i / 3 * 4])) { q.fromArray(T, i).sub(from); const t = q.dot(ax); if (Math.abs(t) < 0.02) { const d = q.addScaledVector(ax, -t).length(); r += d; n++; most = Math.max(most, d) } } return !n ? 0.045 : wide ? most * 0.92 : r / n }
+    const hang = (g, ax, at, turn) => { const o = new THREE.Group(); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), ax); o.add(g); o.position.copy(at); o.quaternion.copy(turn); this.aids.add(o) }
+    for (const k of ['armL', 'armR', 'legL', 'legR']) {
       if (s.limbs[k] !== 'prosthetic') continue
-      const sd = k.slice(-1), a = `lower${kind}01.${sd}`, b = `lower${kind}02.${sd}`, e = kind === 'arm' ? `wrist.${sd}` : `foot.${sd}`
-      const from = h.head[h.at[b]], to = h.head[h.at[e]], len = from.distanceTo(to), T = this.body.geometry.attributes.position.array, J = this.body.geometry.attributes.skinIndex.array
-      const ax = to.clone().sub(from).normalize(), q = V(); let r = 0, n = 0
-      for (let i = 0; i < T.length; i += 3) if (J[i / 3 * 4] === h.at[a]) { q.fromArray(T, i).sub(from); const t = q.dot(ax); if (Math.abs(t) < 0.02) { r += q.addScaledVector(ax, -t).length(); n++ } }
-      const g = prosthesis(kind, len + (kind === 'arm' ? 0.06 : 0.0), n ? r / n : 0.045), hold = new THREE.Group(); hold.add(g)
-      const o = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), ax); g.quaternion.copy(o)
-      h.bone[a].updateWorldMatrix(true, false); const m = h.bone[a].matrixWorld; hold.position.copy(from.clone().sub(h.head[h.at[a]]).applyMatrix4(m)); hold.quaternion.setFromRotationMatrix(m); this.aids.add(hold)
+      const kind = k.slice(0, 3), sd = '.' + k.slice(-1), up = `upper${kind}01` + sd, up2 = `upper${kind}02` + sd, lo = `lower${kind}01` + sd, lo2 = `lower${kind}02` + sd, end = (kind === 'arm' ? 'wrist' : 'foot') + sd, extra = kind === 'arm' ? 0.06 : 0
+      h.bone[up].updateWorldMatrix(true, true); const joint = rest(lo).clone().sub(rest(up)).applyMatrix4(h.bone[up].matrixWorld), high = s.cut[k] === 'high', ax = rest(end).clone().sub(rest(lo)).normalize()
+      if (high) {
+        const a2 = rest(lo).clone().sub(rest(up2)).normalize(), len = rest(lo).distanceTo(rest(up2)), r = thick(rest(up2), a2, [h.at[up], h.at[up2]])
+        hang(socket(len, r), a2, rest(up2).clone().sub(rest(up)).applyMatrix4(h.bone[up].matrixWorld), spin(up)); hang(prosthesis(kind, rest(lo).distanceTo(rest(end)) + extra, 0.036), ax, joint, spin(lo))
+      } else {
+        const from = s.cut[k] === 'end' ? rest(lo2).clone().lerp(rest(end), 0.45) : rest(lo2).clone(), at = from.clone().sub(rest(lo)).applyQuaternion(spin(lo)).add(joint)
+        hang(prosthesis(kind, from.distanceTo(rest(end)) + extra, thick(from.clone().addScaledVector(ax, -0.045), ax, [h.at[lo], h.at[lo2]], s.cut[k] === 'end')), ax, at, spin(lo))
+      }
     }
     if (this.prep.tpose) return
     const palm = sd => { const m = h.bone[`finger3-1.${sd}`].getWorldPosition(V()), w = h.bone[`wrist.${sd}`].getWorldPosition(V()); return w.lerp(m, 0.8) }

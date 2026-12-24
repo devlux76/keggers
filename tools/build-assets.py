@@ -78,7 +78,7 @@ def skin4(d):
 
 put('base', np.round(BASE * Q).astype(np.int16))
 
-def put_mesh(name, refs, ws, offs, uv, vert_of, tris, inflate=None, smooth=0):
+def put_mesh(name, refs, ws, offs, uv, vert_of, tris, inflate=None, smooth=0, drape=False):
     """refs/ws/offs bind each source vertex to three base vertices (MakeHuman's .mhclo scheme)."""
     d = sum(dense[refs[:, k]] * np.clip(ws[:, k:k + 1], 0, None) for k in range(3)) + 1e-9
     d /= d.sum(1, keepdims=True)
@@ -87,6 +87,11 @@ def put_mesh(name, refs, ws, offs, uv, vert_of, tris, inflate=None, smooth=0):
         A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(d),) * 2).tocsr(); A.data[:] = 1
         n = np.maximum(np.asarray(A.sum(1)), 1)
         for _ in range(smooth): d = .5 * d + .5 * (A @ d) / n
+    if drape:  # a skirt is one tube: the front panel is shared between both thighs, not split down the middle
+        p = (BASE[refs] * ws[..., None]).sum(1); at = lambda b: BASE[skel['joints'][skel['bones'][b]['head']]].mean(0)
+        hip = at('upperleg01.L'); st = lambda v: np.clip(v, 0, 1) ** 2 * (3 - 2 * np.clip(v, 0, 1))
+        leg = st((hip[1] + .75 - p[:, 1]) / 1.1); left = st(.5 + p[:, 0] / (2.2 * hip[0])); d = d * (1 - leg)[:, None]
+        d[:, order.index('upperleg01.L')] += leg * left; d[:, order.index('upperleg01.R')] += leg * (1 - left)
     ji, jw = skin4(d)
     put(name + '.refs', refs.astype(np.uint16)); put(name + '.w', ws.astype(np.float32))
     put(name + '.off', offs.astype(np.float32)); put(name + '.uv', uv.astype(np.float32))
@@ -114,7 +119,7 @@ def target(name, *files):
     i = np.nonzero(d.any(1))[0].astype(np.uint16)
     put('t.' + name + '.i', np.diff(i, prepend=np.uint16(0))); put('t.' + name + '.d', d[i].T)
     names.append(name)
-AGES = ('young', 'old'); SEX = ('male',)  # one male body for now; add 'female' here to bring hers back
+AGES = ('young', 'old'); SEX = ('male', 'female')  # the two ends of the Curves slider
 for s in SEX:
     for a in AGES:
         for r in ('african', 'asian', 'caucasian'): target(f'{r}-{s}-{a}', f'macrodetails/{r}-{s}-{a}')
@@ -123,6 +128,7 @@ for s in SEX:
                 target(f'u-{s}-{a}-{m}-{w}', f'macrodetails/universal-{s}-{a}-{m}muscle-{w}weight')
 def lr(p): return [p.replace('*', 'l'), p.replace('*', 'r')]
 PAIRS = {  # slider -> (minus files, plus files)
+    'cup': (['breast/female-young-averagemuscle-averageweight-mincup-averagefirmness'], ['breast/female-young-averagemuscle-averageweight-maxcup-averagefirmness']),
     'belly': (['stomach/stomach-pregnant-decr'], ['stomach/stomach-pregnant-incr']),
     'tone': (['stomach/stomach-tone-decr'], ['stomach/stomach-tone-incr']),
     'waist': (['measure/measure-waist-circ-decr'], ['measure/measure-waist-circ-incr']),
@@ -179,14 +185,14 @@ def read_mhclo(folder):
     for a, (p, q, d) in scale.items(): s[a] = abs(BASE[p, a] - BASE[q, a]) / d
     return j(folder, obj), np.array(refs), np.array(ws, float), np.array(off, float), scale, dele, s
 
-def fitted(name, folder, keep=None, smooth=0):
+def fitted(name, folder, keep=None, smooth=0, drape=False):
     obj, refs, ws, off, scale, dele, s = read_mhclo(folder)
     _, vt, faces = read_obj(obj)
     pos = (BASE[refs] * ws[..., None]).sum(1) + off * s
     if keep is not None: faces = faces[keep(faces, pos)]
     u, tri = weld(faces)
     live, inv = np.unique(u[:, 0], return_inverse=True)
-    put_mesh(name, refs[live], ws[live], off[live], vt[u[:, 1]], inv, tri, smooth=smooth)
+    put_mesh(name, refs[live], ws[live], off[live], vt[u[:, 1]], inv, tri, smooth=smooth, drape=drape)
     return {'scale': [scale.get(a, [0, 0, 0]) for a in range(3)]}, pos[live], sorted(dele), pos
 
 def pieces(folder):
@@ -234,7 +240,7 @@ def garment(id, slot, suit, part, plain=False):
     waist = 1.6
     isb = np.array([pos[lab == k][:, 1].max() < 3.2 for k in range(lab.max() + 1)])[lab]
     want = np.ones(len(pos), bool) if part == 'all' else (isb if part == 'bottom' else ~isb)
-    info, p, dele, allpos = fitted('w.' + id, folder, lambda f, _: want[f[:, 0, 0]], smooth=2 if part == 'top' else 8)
+    info, p, dele, allpos = fitted('w.' + id, folder, lambda f, _: want[f[:, 0, 0]], smooth=2 if part == 'top' else 8, drape=id == 'skirt')
     if dele and part != 'all':  # share the suit's hidden skin between its top and its trousers
         d = np.array(dele); near = cKDTree(allpos).query(BASE[d])[1]; dele = d[want[near]].tolist()
     f = read_obj(read_mhclo(folder)[0])[2][..., 0]; f = f[want[f[:, 0]]]
@@ -254,6 +260,13 @@ garment('puffer', 'top', 'male_casualsuit05', 'top')
 garment('suitjacket', 'top', 'male_elegantsuit01', 'top')
 garment('jeans', 'bottom', 'male_casualsuit06', 'bottom')
 garment('slacks', 'bottom', 'male_elegantsuit01', 'bottom')
+garment('fittedtee', 'top', 'female_casualsuit01', 'top', True)
+garment('slimjeans', 'bottom', 'female_casualsuit01', 'bottom')
+garment('shortshorts', 'bottom', 'female_casualsuit02', 'bottom')
+garment('blouse', 'top', 'female_elegantsuit01', 'top')
+garment('skirt', 'bottom', 'female_elegantsuit01', 'bottom')
+garment('croptop', 'top', 'female_sportsuit01', 'top', True)
+garment('leggings', 'bottom', 'female_sportsuit01', 'bottom')
 garment('denim', 'full', 'male_casualsuit01', 'all')
 garment('overalls', 'full', 'male_worksuit01', 'all')
 for n in range(1, 7):
@@ -329,7 +342,7 @@ def alpha_bleed(im):
     a = a.copy(); a[..., :3] = a[..., :3] * m + col * (1 - m); return Image.fromarray(a.astype(np.uint8), 'RGBA')
 def image_of(folder): return j(folder, next(f for f in sorted(os.listdir(folder)) if f.endswith('.png') and 'diffuse' in f or f.endswith('.png') and 'normal' not in f and 'bump' not in f and 'ao' not in f))
 for h in sorted(os.listdir(j(PACK, 'hair'))):
-    if h in ('bob01', 'bob02') or not os.path.isdir(j(PACK, 'hair', h)): continue
+    if not os.path.isdir(j(PACK, 'hair', h)): continue
     info, *_ = fitted('h.' + h, j(PACK, 'hair', h)); src = image_of(j(PACK, 'hair', h)); tex(src, h, 1024, 'RGBA', 84, alpha_bleed)
     a = np.asarray(Image.open(src).convert('RGBA'), np.float32); w = a[..., 3] / 255
     header['hair'][h] = {**info, 'lum': float((a[..., :3].mean(2) * w).sum() / w.sum() / 255)}
