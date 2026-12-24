@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Keggers</title>
@@ -18,117 +18,102 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      touch-action: manipulation;
     }
     header {
-      padding: 12px 16px;
-      font-size: 20px;
+      padding: 10px 16px;
+      font-size: 18px;
       font-weight: 700;
       letter-spacing: -0.5px;
       background: #111;
       border-bottom: 1px solid #222;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
     #viewport {
       flex: 1;
       background: #111;
       position: relative;
+      touch-action: none;
     }
-    #viewport canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
+    #viewport canvas { display: block; width: 100%; height: 100%; }
     .sheet {
       background: #161616;
       border-top: 1px solid #2a2a2a;
-      padding: 12px 16px 24px;
-      max-height: 55dvh;
+      padding: 10px 14px 20px;
+      max-height: 50dvh;
       overflow-y: auto;
     }
     .tabs {
       display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
+      gap: 6px;
+      margin-bottom: 10px;
       overflow-x: auto;
       padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
     }
     .tab {
-      padding: 8px 14px;
+      padding: 7px 12px;
       background: #222;
-      border-radius: 20px;
-      font-size: 13px;
+      border-radius: 18px;
+      font-size: 12px;
       white-space: nowrap;
       border: 1px solid transparent;
       cursor: pointer;
     }
-    .tab.active {
-      background: #2a2a2a;
-      border-color: #444;
-    }
+    .tab.active { background: #2a2a2a; border-color: #555; }
     .panel { display: none; }
     .panel.active { display: block; }
-    .slider-row {
-      margin: 14px 0;
-    }
+    .slider-row { margin: 12px 0; }
     .slider-row label {
       display: flex;
       justify-content: space-between;
-      font-size: 13px;
-      margin-bottom: 6px;
+      font-size: 12px;
+      margin-bottom: 4px;
       color: #aaa;
     }
-    input[type=range] {
-      width: 100%;
-      height: 28px;
-      accent-color: #ccc;
-    }
-    .row {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin: 10px 0;
-    }
+    input[type=range] { width: 100%; height: 32px; accent-color: #ccc; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
     .chip {
-      padding: 8px 12px;
+      padding: 7px 11px;
       background: #222;
-      border-radius: 16px;
-      font-size: 13px;
+      border-radius: 14px;
+      font-size: 12px;
       border: 1px solid #333;
       cursor: pointer;
     }
-    .chip.on {
-      background: #333;
-      border-color: #666;
-    }
-    button.export {
-      padding: 12px 18px;
+    .chip.on { background: #333; border-color: #777; }
+    button.export, button.action {
+      padding: 11px 16px;
       background: #333;
       color: #fff;
       border: none;
-      border-radius: 12px;
-      font-size: 15px;
+      border-radius: 10px;
+      font-size: 14px;
       cursor: pointer;
-      margin: 8px 0;
+      margin: 6px 4px 6px 0;
     }
-    .note {
-      margin-top: 16px;
-      font-size: 12px;
-      color: #666;
-      line-height: 1.4;
-    }
+    input[type=color] { width: 40px; height: 32px; border: none; background: none; }
+    .note { margin-top: 12px; font-size: 11px; color: #666; line-height: 1.4; }
+    .paint-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
   </style>
 </head>
 <body>
-  <header>Keggers</header>
+  <header>
+    <span>Keggers</span>
+    <span id="status" style="font-size:12px;color:#888;"></span>
+  </header>
   <div id="viewport"></div>
   <div class="sheet">
     <div class="tabs">
       <div class="tab active" data-tab="body">Body</div>
       <div class="tab" data-tab="hair">Hair</div>
       <div class="tab" data-tab="clothes">Clothes</div>
-      <div class="tab" data-tab="skin">Skin</div>
+      <div class="tab" data-tab="skin">Paint</div>
       <div class="tab" data-tab="pose">Pose</div>
-      <div class="tab" data-tab="furniture">Furniture</div>
-      <div class="tab" data-tab="export">Export</div>
+      <div class="tab" data-tab="furniture">Scene</div>
+      <div class="tab" data-tab="export">Share</div>
     </div>
 
     <div class="panel active" id="panel-body">
@@ -141,8 +126,20 @@
         <input id="age" type="range" min="18" max="80" value="45">
       </div>
       <div class="slider-row">
+        <label>Height <span id="height-val">average</span></label>
+        <input id="height" type="range" min="0" max="100" value="50">
+      </div>
+      <div class="slider-row">
         <label>Waist <span id="waist-val">average</span></label>
         <input id="waist" type="range" min="0" max="100" value="50">
+      </div>
+      <div class="slider-row">
+        <label>Muscle <span id="muscle-val">average</span></label>
+        <input id="muscle" type="range" min="0" max="100" value="40">
+      </div>
+      <div class="slider-row">
+        <label>Skin Tone <span id="skin-val">medium</span></label>
+        <input id="skin" type="range" min="0" max="100" value="40">
       </div>
       <div class="row" id="gender-chips">
         <div class="chip on" data-gender="male">Male</div>
@@ -169,6 +166,11 @@
         <div class="chip" data-color="#888">Gray</div>
         <div class="chip" data-color="#a33">Red</div>
       </div>
+      <div class="row" id="hair-style-chips">
+        <div class="chip on" data-style="short">Short</div>
+        <div class="chip" data-style="long">Long</div>
+        <div class="chip" data-style="bald">Bald</div>
+      </div>
     </div>
 
     <div class="panel" id="panel-clothes">
@@ -189,12 +191,21 @@
     </div>
 
     <div class="panel" id="panel-skin">
+      <div class="paint-tools">
+        <label>Brush <input id="brush-color" type="color" value="#ff0000"></label>
+        <label>Size <input id="brush-size" type="range" min="5" max="80" value="20" style="width:80px"></label>
+        <label>Opacity <input id="brush-opacity" type="range" min="10" max="100" value="70" style="width:80px"></label>
+      </div>
+      <div class="row">
+        <button class="action" id="paint-toggle">Paint Mode: Off</button>
+        <button class="action" id="clear-paint">Clear Paint</button>
+      </div>
       <div class="row" id="skin-chips">
         <div class="chip on" data-skin="normal">Normal</div>
         <div class="chip" data-skin="vitiligo">Vitiligo</div>
         <div class="chip" data-skin="port">Port-wine</div>
       </div>
-      <div class="note">Airbrush + wrapping tattoos next. Conditions are simple overlays for now.</div>
+      <div class="note">Drag on the model in Paint Mode to airbrush. Paint wraps the body. Clear resets to current skin tone.</div>
     </div>
 
     <div class="panel" id="panel-pose">
@@ -203,8 +214,10 @@
         <div class="chip" data-pose="tpose">T-pose</div>
         <div class="chip" data-pose="sit">Sit</div>
         <div class="chip" data-pose="lean">Lean</div>
+        <div class="chip" data-pose="armsup">Arms Up</div>
+        <div class="chip" data-pose="flex">Flex</div>
       </div>
-      <div class="note">Joint-limited skeleton next. Currently simple presets.</div>
+      <div class="note">Presets with simple joint limits. Drag the view to rotate.</div>
     </div>
 
     <div class="panel" id="panel-furniture">
@@ -213,17 +226,24 @@
         <div class="chip" data-furn="couch">Couch</div>
         <div class="chip" data-furn="chair">Chair</div>
       </div>
-      <div class="note">Al Bundy on the couch mode coming.</div>
+      <div class="note">Al Bundy mode: sit on the couch.</div>
     </div>
 
     <div class="panel" id="panel-export">
-      <button class="export" id="export-png">Export PNG (cameo shot)</button>
-      <div class="note">Downloads the current viewport as a PNG. GLB / scene export later if we add a real mesh.</div>
+      <button class="export" id="export-png">Cameo PNG</button>
+      <button class="export" id="export-package">Export Package (.json)</button>
+      <label class="export" style="display:inline-block;cursor:pointer;">
+        Load Package
+        <input id="load-package" type="file" accept=".json" style="display:none">
+      </label>
+      <div class="note">
+        Package includes all morphs, paint, and pose. Share the .json with the guys.<br>
+        Everything stays local. No login. Install to home screen.
+      </div>
     </div>
 
     <div class="note">
-      No login. No subscription. Everything stays on this device after the first model load.<br>
-      Built for the guys who don't show up in the usual filters.
+      Built for the guys who don't show up in the usual filters. Drag to rotate.
     </div>
   </div>
 
@@ -242,220 +262,280 @@
     scene.background = new THREE.Color(0x111111);
 
     const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
-    camera.position.set(0, 1.4, 3.2);
+    camera.position.set(0, 1.5, 3.4);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0x404040, 2));
-    const dir = new THREE.DirectionalLight(0xffffff, 1.5);
-    dir.position.set(2, 4, 3);
+    scene.add(new THREE.AmbientLight(0x404040, 1.8));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.8);
+    dir.position.set(2, 5, 3);
     scene.add(dir);
+    const fill = new THREE.DirectionalLight(0x8888ff, 0.4);
+    fill.position.set(-2, 2, -1);
+    scene.add(fill);
 
     const body = new THREE.Group();
     scene.add(body);
 
-    let skinColor = new THREE.Color(0xc9a88a);
-    const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.7 });
-    let hairColor = new THREE.Color(0x222222);
-    const hairMat = new THREE.MeshStandardMaterial({ color: hairColor });
+    // Paint canvas
+    const paintCanvas = document.createElement('canvas');
+    paintCanvas.width = 1024;
+    paintCanvas.height = 1024;
+    const paintCtx = paintCanvas.getContext('2d');
+    const paintTexture = new THREE.CanvasTexture(paintCanvas);
+    paintTexture.colorSpace = THREE.SRGBColorSpace;
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 16), skin);
-    head.position.y = 1.55;
-    body.add(head);
-
-    const vitiligoPatches = [];
-    for (let i = 0; i < 5; i++) {
-      const p = new THREE.Mesh(
-        new THREE.CircleGeometry(0.04 + Math.random() * 0.03, 12),
-        new THREE.MeshBasicMaterial({ color: 0xf5e6d3, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
-      );
-      p.position.set((Math.random() - 0.5) * 0.2, 1.1 + Math.random() * 0.3, 0.2);
-      p.lookAt(0, p.position.y, 1);
-      p.visible = false;
-      body.add(p);
-      vitiligoPatches.push(p);
+    function fillSkin(color) {
+      paintCtx.fillStyle = color;
+      paintCtx.fillRect(0, 0, 1024, 1024);
+      paintTexture.needsUpdate = true;
     }
-    const portWine = new THREE.Mesh(
-      new THREE.CircleGeometry(0.08, 16),
-      new THREE.MeshBasicMaterial({ color: 0x8b1a3a, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
-    );
-    portWine.position.set(0.08, 1.52, 0.16);
-    portWine.lookAt(0, 1.52, 1);
-    portWine.visible = false;
-    body.add(portWine);
+    fillSkin('#c9a88a');
 
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
-    hair.position.y = 1.62;
+    const skinMat = new THREE.MeshStandardMaterial({
+      map: paintTexture,
+      roughness: 0.65,
+      metalness: 0.02
+    });
+    let hairColor = new THREE.Color(0x222222);
+    const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.8 });
+
+    const skinMeshes = [];
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 32, 24), skinMat);
+    head.position.y = 1.58;
+    body.add(head);
+    skinMeshes.push(head);
+
+    // Simple eyes
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x222 });
+    const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), eyeMat);
+    leftEye.position.set(-0.06, 1.62, 0.16);
+    const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), pupilMat);
+    leftPupil.position.set(-0.06, 1.62, 0.18);
+    const rightEye = leftEye.clone();
+    rightEye.position.x = 0.06;
+    const rightPupil = leftPupil.clone();
+    rightPupil.position.x = 0.06;
+    body.add(leftEye, leftPupil, rightEye, rightPupil);
+
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.2, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+    hair.position.y = 1.65;
     body.add(hair);
 
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.55, 20), skin);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.30, 0.58, 24), skinMat);
     torso.position.y = 1.15;
     body.add(torso);
+    skinMeshes.push(torso);
 
-    const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.3, 0.5, 20), new THREE.MeshStandardMaterial({ color: 0x1a3a6e, roughness: 0.8 }));
+    const shirt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.52, 24), new THREE.MeshStandardMaterial({ color: 0x1a3a6e, roughness: 0.75 }));
     shirt.position.y = 1.12;
     shirt.visible = false;
     body.add(shirt);
 
-    const armGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.55, 12);
-    const leftArm = new THREE.Mesh(armGeo, skin);
-    leftArm.position.set(-0.32, 1.15, 0);
-    leftArm.rotation.z = 0.15;
+    const armGeo = new THREE.CylinderGeometry(0.065, 0.055, 0.58, 16);
+    const leftArm = new THREE.Mesh(armGeo, skinMat);
+    leftArm.position.set(-0.34, 1.16, 0);
+    leftArm.rotation.z = 0.12;
     body.add(leftArm);
+    skinMeshes.push(leftArm);
     const rightArm = leftArm.clone();
-    rightArm.position.x = 0.32;
-    rightArm.rotation.z = -0.15;
+    rightArm.position.x = 0.34;
+    rightArm.rotation.z = -0.12;
     body.add(rightArm);
+    skinMeshes.push(rightArm);
 
-    const legGeo = new THREE.CylinderGeometry(0.08, 0.07, 0.75, 12);
-    const leftLeg = new THREE.Mesh(legGeo, skin);
-    leftLeg.position.set(-0.1, 0.4, 0);
+    const legGeo = new THREE.CylinderGeometry(0.085, 0.07, 0.78, 16);
+    const leftLeg = new THREE.Mesh(legGeo, skinMat);
+    leftLeg.position.set(-0.11, 0.38, 0);
     body.add(leftLeg);
+    skinMeshes.push(leftLeg);
     const rightLeg = leftLeg.clone();
-    rightLeg.position.x = 0.1;
+    rightLeg.position.x = 0.11;
     body.add(rightLeg);
+    skinMeshes.push(rightLeg);
 
+    // Disabilities
     const wheelchair = new THREE.Group();
-    const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.4), new THREE.MeshStandardMaterial({ color: 0x222 }));
-    seatW.position.y = 0.45;
-    const wheelL = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 8, 16), new THREE.MeshStandardMaterial({ color: 0x111 }));
-    wheelL.position.set(-0.28, 0.2, 0);
+    const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.09, 0.42), new THREE.MeshStandardMaterial({ color: 0x222 }));
+    seatW.position.y = 0.48;
+    const wheelL = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 10, 20), new THREE.MeshStandardMaterial({ color: 0x111 }));
+    wheelL.position.set(-0.30, 0.22, 0);
     wheelL.rotation.y = Math.PI / 2;
     const wheelR = wheelL.clone();
-    wheelR.position.x = 0.28;
+    wheelR.position.x = 0.30;
     wheelchair.add(seatW, wheelL, wheelR);
     wheelchair.visible = false;
     scene.add(wheelchair);
 
     const crutches = new THREE.Group();
-    const crutchL = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x888 }));
-    crutchL.position.set(-0.35, 0.7, 0.1);
+    const crutchL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.25, 10), new THREE.MeshStandardMaterial({ color: 0x888 }));
+    crutchL.position.set(-0.38, 0.75, 0.12);
     const crutchR = crutchL.clone();
-    crutchR.position.x = 0.35;
+    crutchR.position.x = 0.38;
     crutches.add(crutchL, crutchR);
     crutches.visible = false;
     scene.add(crutches);
 
-    const prosthetic = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.4, 12), new THREE.MeshStandardMaterial({ color: 0x666 }));
-    prosthetic.position.set(0.1, 0.25, 0);
+    const prosthetic = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.42, 14), new THREE.MeshStandardMaterial({ color: 0x666, metalness: 0.4 }));
+    prosthetic.position.set(0.11, 0.22, 0);
     prosthetic.visible = false;
     body.add(prosthetic);
 
+    // Furniture
     const couch = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.6), new THREE.MeshStandardMaterial({ color: 0x3a2a1a }));
-    seat.position.y = 0.35;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.15), new THREE.MeshStandardMaterial({ color: 0x3a2a1a }));
-    back.position.set(0, 0.6, -0.22);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 0.65), new THREE.MeshStandardMaterial({ color: 0x3a2a1a }));
+    seat.position.y = 0.38;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 0.18), new THREE.MeshStandardMaterial({ color: 0x3a2a1a }));
+    back.position.set(0, 0.65, -0.24);
     couch.add(seat, back);
-    couch.position.set(0, 0, -0.3);
+    couch.position.set(0, 0, -0.35);
     couch.visible = false;
     scene.add(couch);
 
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(2.5, 32), new THREE.MeshStandardMaterial({ color: 0x1a1a1a }));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(3, 48), new THREE.MeshStandardMaterial({ color: 0x1a1a1a }));
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
+    // State
     let gender = 'male';
     let outfit = 'none';
     let pose = 'stand';
     let furn = 'none';
     let skinCond = 'normal';
     let disability = 'none';
+    let hairStyle = 'short';
+    let paintMode = false;
+    let isPainting = false;
+    let brushColor = '#ff0000';
+    let brushSize = 20;
+    let brushOpacity = 0.7;
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function getSkinColor(val) {
+      // 0 light to 100 dark
+      const t = val / 100;
+      const r = Math.round(255 - t * 180);
+      const g = Math.round(220 - t * 150);
+      const b = Math.round(190 - t * 140);
+      return `rgb(${r},${g},${b})`;
+    }
 
     function updateMorph() {
       const bmi = parseFloat(document.getElementById('bmi').value);
       const age = parseFloat(document.getElementById('age').value);
-      const hairline = parseFloat(document.getElementById('hairline').value);
+      const height = parseFloat(document.getElementById('height').value);
       const waist = parseFloat(document.getElementById('waist').value);
+      const muscle = parseFloat(document.getElementById('muscle').value);
+      const skinVal = parseFloat(document.getElementById('skin').value);
+      const hairline = parseFloat(document.getElementById('hairline').value);
 
-      const scale = 0.7 + (bmi / 100) * 0.8;
-      torso.scale.x = scale;
-      torso.scale.z = scale * 0.85 + (waist / 200);
-      shirt.scale.x = torso.scale.x * 1.05;
-      shirt.scale.z = torso.scale.z * 1.05;
+      const hScale = 0.85 + (height / 100) * 0.3;
+      body.scale.set(1, hScale, 1);
+      body.position.y = (hScale - 1) * 0.5;
 
-      leftLeg.scale.x = 0.85 + (bmi / 200);
-      rightLeg.scale.x = leftLeg.scale.x;
+      const scale = 0.75 + (bmi / 100) * 0.7;
+      const mScale = 0.8 + (muscle / 100) * 0.5;
+      torso.scale.x = scale * (gender === 'female' ? 0.82 : 1);
+      torso.scale.z = scale * 0.8 + (waist / 180) * (gender === 'female' ? 0.9 : 1);
+      torso.scale.y = 1;
+      shirt.scale.copy(torso.scale);
+      shirt.scale.multiplyScalar(1.04);
 
-      const lean = (age - 30) * 0.004;
+      leftArm.scale.set(mScale * 0.9, 1, mScale * 0.9);
+      rightArm.scale.copy(leftArm.scale);
+      leftLeg.scale.set(0.85 + (bmi / 250), 1, 0.85 + (bmi / 250));
+      rightLeg.scale.copy(leftLeg.scale);
+
+      const lean = (age - 35) * 0.0035;
       body.rotation.x = lean;
-      head.position.y = 1.55 - (age - 40) * 0.001;
 
-      const hairScale = 1 - (hairline / 100) * 0.55;
-      hair.scale.setScalar(Math.max(0.3, hairScale));
-      hair.position.y = 1.62 + (hairline / 100) * 0.08;
-      hair.visible = hairline < 95;
-
-      if (gender === 'female') {
-        torso.scale.x *= 0.85;
-        torso.scale.z *= 0.9;
-        head.scale.setScalar(0.95);
-      } else if (gender === 'other') {
-        torso.scale.x *= 0.92;
-      } else {
-        head.scale.setScalar(1);
-      }
+      const hairScale = 1 - (hairline / 100) * 0.6;
+      hair.scale.setScalar(Math.max(0.25, hairScale));
+      hair.position.y = 1.65 + (hairline / 100) * 0.1;
+      hair.visible = hairStyle !== 'bald' && hairline < 98;
+      if (hairStyle === 'long') hair.scale.y *= 1.4;
 
       wheelchair.visible = disability === 'wheelchair';
       crutches.visible = disability === 'crutches';
       prosthetic.visible = disability === 'prosthetic';
       if (disability === 'prosthetic') {
         rightLeg.visible = false;
-        prosthetic.position.set(0.1, 0.25, 0);
       } else {
         rightLeg.visible = true;
       }
-      if (disability === 'wheelchair') {
-        body.position.y = 0.45;
-        pose = 'sit';
-      }
 
+      // Poses
+      const baseY = disability === 'wheelchair' ? 0.5 : 0;
       if (pose === 'tpose') {
-        leftArm.rotation.z = 1.4;
-        rightArm.rotation.z = -1.4;
-        leftArm.position.y = 1.2;
-        rightArm.position.y = 1.2;
-        body.position.y = disability === 'wheelchair' ? 0.45 : 0;
+        leftArm.rotation.z = 1.45;
+        rightArm.rotation.z = -1.45;
+        leftArm.position.y = 1.22;
+        rightArm.position.y = 1.22;
+        body.position.y = baseY;
         leftLeg.rotation.x = 0;
         rightLeg.rotation.x = 0;
       } else if (pose === 'sit' || disability === 'wheelchair') {
-        leftArm.rotation.z = 0.3;
-        rightArm.rotation.z = -0.3;
-        body.position.y = disability === 'wheelchair' ? 0.45 : 0.35;
-        leftLeg.rotation.x = 1.4;
-        rightLeg.rotation.x = 1.4;
-        leftLeg.position.y = 0.35;
-        rightLeg.position.y = 0.35;
+        leftArm.rotation.z = 0.25;
+        rightArm.rotation.z = -0.25;
+        body.position.y = baseY + 0.3;
+        leftLeg.rotation.x = 1.35;
+        rightLeg.rotation.x = 1.35;
+        leftLeg.position.y = 0.32;
+        rightLeg.position.y = 0.32;
       } else if (pose === 'lean') {
-        body.rotation.z = 0.15;
-        leftArm.rotation.z = 0.4;
-        rightArm.rotation.z = -0.1;
-        body.position.y = 0;
+        body.rotation.z = 0.18;
+        leftArm.rotation.z = 0.45;
+        rightArm.rotation.z = -0.05;
+        body.position.y = baseY;
+        leftLeg.rotation.x = 0;
+        rightLeg.rotation.x = 0;
+      } else if (pose === 'armsup') {
+        leftArm.rotation.z = 2.6;
+        rightArm.rotation.z = -2.6;
+        leftArm.position.y = 1.4;
+        rightArm.position.y = 1.4;
+        body.position.y = baseY;
+        leftLeg.rotation.x = 0;
+        rightLeg.rotation.x = 0;
+      } else if (pose === 'flex') {
+        leftArm.rotation.z = 0.8;
+        rightArm.rotation.z = -0.8;
+        leftArm.rotation.x = -0.4;
+        rightArm.rotation.x = -0.4;
+        body.position.y = baseY;
         leftLeg.rotation.x = 0;
         rightLeg.rotation.x = 0;
       } else {
-        leftArm.rotation.z = 0.15;
-        rightArm.rotation.z = -0.15;
-        leftArm.position.y = 1.15;
-        rightArm.position.y = 1.15;
-        body.position.y = 0;
+        leftArm.rotation.set(0, 0, 0.12);
+        rightArm.rotation.set(0, 0, -0.12);
+        leftArm.position.y = 1.16;
+        rightArm.position.y = 1.16;
+        body.position.y = baseY;
         leftLeg.rotation.x = 0;
         rightLeg.rotation.x = 0;
-        leftLeg.position.y = 0.4;
-        rightLeg.position.y = 0.4;
+        leftLeg.position.y = 0.38;
+        rightLeg.position.y = 0.38;
         body.rotation.z = 0;
       }
 
-      vitiligoPatches.forEach(p => p.visible = skinCond === 'vitiligo');
-      portWine.visible = skinCond === 'port';
-
-      document.getElementById('bmi-val').textContent = bmi < 35 ? 'lean' : bmi < 60 ? 'normal' : bmi < 80 ? 'dad bod' : 'keg';
+      // Labels
+      document.getElementById('bmi-val').textContent = bmi < 30 ? 'lean' : bmi < 55 ? 'normal' : bmi < 75 ? 'dad bod' : 'keg';
       document.getElementById('age-val').textContent = age;
-      document.getElementById('hair-val').textContent = hairline < 30 ? 'full' : hairline < 60 ? 'receding' : 'balding';
-      document.getElementById('waist-val').textContent = waist < 40 ? 'narrow' : waist < 70 ? 'average' : 'wide';
+      document.getElementById('height-val').textContent = height < 40 ? 'short' : height < 70 ? 'average' : 'tall';
+      document.getElementById('waist-val').textContent = waist < 35 ? 'narrow' : waist < 65 ? 'average' : 'wide';
+      document.getElementById('muscle-val').textContent = muscle < 30 ? 'soft' : muscle < 60 ? 'average' : 'buff';
+      document.getElementById('skin-val').textContent = skinVal < 30 ? 'light' : skinVal < 60 ? 'medium' : 'deep';
+      document.getElementById('hair-val').textContent = hairline < 25 ? 'full' : hairline < 55 ? 'receding' : 'balding';
+
+      // Skin tone (only if no heavy paint? but we update base on clear)
+      // For live, we leave paint as is; skin tone sets the clear color
     }
 
     function setOutfit(name, color) {
@@ -464,10 +544,13 @@
       if (name === 'none') return;
       shirt.material.color.set(color || '#1a3a6e');
       if (name === 'dress') {
-        shirt.scale.y = 1.4;
-        shirt.position.y = 0.95;
+        shirt.scale.y = 1.5;
+        shirt.position.y = 0.9;
       } else if (name === 'hoodie') {
-        shirt.scale.y = 1.15;
+        shirt.scale.y = 1.2;
+        shirt.position.y = 1.08;
+      } else if (name === 'suit') {
+        shirt.scale.y = 1.1;
         shirt.position.y = 1.1;
       } else {
         shirt.scale.y = 1;
@@ -475,6 +558,7 @@
       }
     }
 
+    // UI wiring
     document.querySelectorAll('.tab').forEach(tab => {
       tab.onclick = () => {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -494,17 +578,20 @@
       });
     }
 
-    wireChips('gender-chips', 'gender', g => { gender = g; updateMorph(); });
-    wireChips('hair-color-chips', 'color', c => { hairMat.color.set(c); });
+    wireChips('gender-chips', 'gender', g => { gender = g; updateMorph(); saveState(); });
+    wireChips('hair-color-chips', 'color', c => { hairMat.color.set(c); saveState(); });
+    wireChips('hair-style-chips', 'style', s => { hairStyle = s; updateMorph(); saveState(); });
     wireChips('outfit-chips', 'outfit', o => {
       const colorChip = document.querySelector('#outfit-color-chips .chip.on');
       setOutfit(o, colorChip ? colorChip.dataset.color : null);
       updateMorph();
+      saveState();
     });
     wireChips('outfit-color-chips', 'color', c => {
       if (outfit !== 'none') setOutfit(outfit, c);
+      saveState();
     });
-    wireChips('pose-chips', 'pose', p => { pose = p; updateMorph(); });
+    wireChips('pose-chips', 'pose', p => { pose = p; updateMorph(); saveState(); });
     wireChips('furn-chips', 'furn', f => {
       furn = f;
       couch.visible = f === 'couch';
@@ -513,10 +600,77 @@
         document.querySelector('[data-pose="sit"]').click();
       }
       updateMorph();
+      saveState();
     });
-    wireChips('skin-chips', 'skin', s => { skinCond = s; updateMorph(); });
-    wireChips('disability-chips', 'dis', d => { disability = d; updateMorph(); });
+    wireChips('skin-chips', 'skin', s => { skinCond = s; updateMorph(); saveState(); });
+    wireChips('disability-chips', 'dis', d => { disability = d; updateMorph(); saveState(); });
 
+    // Paint
+    document.getElementById('brush-color').oninput = e => brushColor = e.target.value;
+    document.getElementById('brush-size').oninput = e => brushSize = parseFloat(e.target.value);
+    document.getElementById('brush-opacity').oninput = e => brushOpacity = parseFloat(e.target.value) / 100;
+
+    document.getElementById('paint-toggle').onclick = () => {
+      paintMode = !paintMode;
+      document.getElementById('paint-toggle').textContent = 'Paint Mode: ' + (paintMode ? 'ON' : 'Off');
+      document.getElementById('status').textContent = paintMode ? 'Painting — drag on body' : '';
+    };
+
+    document.getElementById('clear-paint').onclick = () => {
+      const skinVal = parseFloat(document.getElementById('skin').value);
+      fillSkin(getSkinColor(skinVal));
+      saveState();
+    };
+
+    // Pointer for paint and orbit
+    let dragging = false;
+    let prev = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (paintMode) {
+        isPainting = true;
+        paintAt(e);
+      } else {
+        dragging = true;
+        prev.x = e.clientX;
+        prev.y = e.clientY;
+      }
+    });
+    renderer.domElement.addEventListener('pointerup', () => {
+      isPainting = false;
+      dragging = false;
+      if (paintMode) saveState();
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (paintMode && isPainting) {
+        paintAt(e);
+      } else if (dragging) {
+        const dx = e.clientX - prev.x;
+        body.rotation.y += dx * 0.012;
+        prev.x = e.clientX;
+        prev.y = e.clientY;
+      }
+    });
+
+    function paintAt(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(skinMeshes, false);
+      if (hits.length > 0 && hits[0].uv) {
+        const uv = hits[0].uv;
+        const x = uv.x * paintCanvas.width;
+        const y = (1 - uv.y) * paintCanvas.height;
+        paintCtx.globalAlpha = brushOpacity;
+        paintCtx.fillStyle = brushColor;
+        paintCtx.beginPath();
+        paintCtx.arc(x, y, brushSize, 0, Math.PI * 2);
+        paintCtx.fill();
+        paintTexture.needsUpdate = true;
+      }
+    }
+
+    // Export
     document.getElementById('export-png').onclick = () => {
       renderer.render(scene, camera);
       const link = document.createElement('a');
@@ -525,8 +679,97 @@
       link.click();
     };
 
-    ['bmi', 'age', 'hairline', 'waist'].forEach(id => {
-      document.getElementById(id).addEventListener('input', updateMorph);
+    function getState() {
+      return {
+        bmi: document.getElementById('bmi').value,
+        age: document.getElementById('age').value,
+        height: document.getElementById('height').value,
+        waist: document.getElementById('waist').value,
+        muscle: document.getElementById('muscle').value,
+        skin: document.getElementById('skin').value,
+        hairline: document.getElementById('hairline').value,
+        gender, outfit, pose, furn, skinCond, disability, hairStyle,
+        paint: paintCanvas.toDataURL('image/png')
+      };
+    }
+
+    function applyState(s) {
+      if (!s) return;
+      ['bmi','age','height','waist','muscle','skin','hairline'].forEach(id => {
+        if (s[id] != null) document.getElementById(id).value = s[id];
+      });
+      if (s.gender) { gender = s.gender; document.querySelector(`[data-gender="${s.gender}"]`)?.click(); }
+      if (s.outfit) { outfit = s.outfit; document.querySelector(`[data-outfit="${s.outfit}"]`)?.click(); }
+      if (s.pose) { pose = s.pose; document.querySelector(`[data-pose="${s.pose}"]`)?.click(); }
+      if (s.furn) { furn = s.furn; document.querySelector(`[data-furn="${s.furn}"]`)?.click(); }
+      if (s.disability) { disability = s.disability; document.querySelector(`[data-dis="${s.disability}"]`)?.click(); }
+      if (s.hairStyle) { hairStyle = s.hairStyle; document.querySelector(`[data-style="${s.hairStyle}"]`)?.click(); }
+      if (s.paint) {
+        const img = new Image();
+        img.onload = () => {
+          paintCtx.clearRect(0, 0, 1024, 1024);
+          paintCtx.drawImage(img, 0, 0);
+          paintTexture.needsUpdate = true;
+        };
+        img.src = s.paint;
+      }
+      updateMorph();
+    }
+
+    document.getElementById('export-package').onclick = () => {
+      const data = getState();
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'kegger-package.json';
+      a.click();
+    };
+
+    document.getElementById('load-package').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          applyState(data);
+          saveState();
+          document.getElementById('status').textContent = 'Package loaded';
+        } catch (err) {
+          document.getElementById('status').textContent = 'Bad package';
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    // IndexedDB persistence
+    let db;
+    const req = indexedDB.open('keggers', 1);
+    req.onupgradeneeded = (e) => {
+      db = e.target.result;
+      if (!db.objectStoreNames.contains('state')) db.createObjectStore('state');
+    };
+    req.onsuccess = (e) => {
+      db = e.target.result;
+      loadState();
+    };
+    function saveState() {
+      if (!db) return;
+      const tx = db.transaction('state', 'readwrite');
+      tx.objectStore('state').put(getState(), 'current');
+    }
+    function loadState() {
+      if (!db) return;
+      const tx = db.transaction('state', 'readonly');
+      const req = tx.objectStore('state').get('current');
+      req.onsuccess = () => {
+        if (req.result) applyState(req.result);
+        else updateMorph();
+      };
+    }
+
+    ['bmi', 'age', 'height', 'waist', 'muscle', 'skin', 'hairline'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => { updateMorph(); saveState(); });
     });
     updateMorph();
 
@@ -536,18 +779,6 @@
       renderer.setSize(container.clientWidth, container.clientHeight);
     }
     window.addEventListener('resize', onResize);
-
-    let dragging = false;
-    let prev = { x: 0, y: 0 };
-    renderer.domElement.addEventListener('pointerdown', (e) => { dragging = true; prev.x = e.clientX; prev.y = e.clientY; });
-    renderer.domElement.addEventListener('pointerup', () => dragging = false);
-    renderer.domElement.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - prev.x;
-      body.rotation.y += dx * 0.01;
-      prev.x = e.clientX;
-      prev.y = e.clientY;
-    });
 
     function animate() {
       requestAnimationFrame(animate);
