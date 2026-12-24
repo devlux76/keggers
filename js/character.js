@@ -7,8 +7,8 @@ import { GARMENTS, clothMaterial, styleCloth } from './wear.js'
 import { POSES, expand, applyPose, mirror } from './poses.js'
 import { SEATS, furniture, aid, prosthesis, socket, mug, livingRoom } from './props.js'
 import * as store from './store.js'
+import { loadGeo } from './geo.js'
 
-const TARGETS = 'https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/'
 export const DEFAULT = {
   v: 2, name: 'New guy', age: 45, height: 178, weight: 0.62, muscle: 0.45, curves: 0, african: 1, asian: 1, european: 1, headShape: 'natural',
   shape: { belly: 0.35 }, more: {}, expression: {},
@@ -68,16 +68,13 @@ export class Character {
     if (!this.tex.has(name)) this.tex.set(name, new THREE.TextureLoader().loadAsync(`assets/tex/${name}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }))
     return this.tex.get(name)
   }
-  /** Fetch one of MakeHuman's own sliders' shapes the first time it moves. */
+  /** One of MakeHuman's own sliders. Their shapes share one file, opened the first time a slider moves. */
   async fetchTargets(paths) {
     const name = 'mh:' + paths.join('+'); if (this.h.targets.has(name)) return name
-    const parts = await Promise.all(paths.map(async p => {
-      let b = await store.get('targets', p).catch(() => null)
-      if (!b) { const r = await fetch(TARGETS + p + '.target'); if (!r.ok) throw new Error('Slider data not found'); const i = [], d = []; for (const l of (await r.text()).split('\n')) { if (!l || l[0] === '#') continue; const q = l.trim().split(/\s+/); if (q.length < 4) continue; i.push(+q[0]); d.push(+q[1] * 1000, +q[2] * 1000, +q[3] * 1000) } b = { i: new Uint16Array(i), d: new Int16Array(d) }; store.put('targets', p, b).catch(() => {}) }
-      return b
-    }))
+    const all = await (this.tune ||= loadGeo('assets/sliders.bin').catch(e => { this.tune = null; throw e }))
+    const parts = paths.map(p => { const step = all.get(p + '.i'), i = new Uint16Array(step.length); for (let k = 0, v = 0; k < i.length; k++) i[k] = v += step[k]; return { i, d: all.get(p + '.d') } })
     const n = parts.reduce((a, p) => a + p.i.length, 0), i = new Uint16Array(n), d = new Int16Array(n * 3); let o = 0
-    for (const p of parts) for (let k = 0; k < p.i.length; k++, o++) { i[o] = p.i[k]; for (let a = 0; a < 3; a++) d[a * n + o] = p.d[k * 3 + a] }
+    for (const p of parts) { const m = p.i.length; i.set(p.i, o); for (let a = 0; a < 3; a++) d.set(p.d.subarray(a * m, (a + 1) * m), a * n + o); o += m }
     this.h.targets.set(name, { i, d }); return name
   }
   async needMore(s) { let bad; for (const [, [v, lo, hi]] of Object.entries(s.more)) if (v) await this.fetchTargets(v < 0 ? lo : hi).catch(e => { bad = e }); if (bad) throw bad }
@@ -85,7 +82,7 @@ export class Character {
   // ---- what changed decides what is redone
   async apply(s, what = 'all') {
     this.s = s; const on = k => what === 'all' || what.split(' ').includes(k)
-    if (on('shape')) { try { await this.needMore(s) } catch (e) { this.warn?.('Couldn’t reach MakeHuman’s slider data. Check your connection.') } this.h.morph(this.shapeState(s)); for (const f of [this.beard, this.scalp]) f.fit() }
+    if (on('shape')) { try { await this.needMore(s) } catch (e) { this.warn?.('Couldn’t load the fine-tuning sliders. Check your connection.') } this.h.morph(this.shapeState(s)); for (const f of [this.beard, this.scalp]) f.fit() }
     if (on('shape') || on('wear') || on('limbs') || on('prep')) await this.dress(s)
     if (on('skin') || on('hair')) { this.skinMat.sheenColor.setRGB(0.5, 0.16, 0.1).multiplyScalar(1.1 - s.tone); await this.skin.set(s) }
     if (on('hair')) await this.groom(s)

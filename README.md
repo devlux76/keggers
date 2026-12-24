@@ -49,4 +49,4 @@ Cloth simulation, and the AI copilot from the concept art. The original vision a
 
 ## Credits
 
-Body, skins, clothes, hair and shape data are from [MakeHuman](http://www.makehumancommunity.org/), released as CC0. The "Fine tuning" sliders load from MakeHuman's GitHub the first time you use them. 3D by [three.js](https://threejs.org/) (MIT, see `vendor/three/LICENSE`).
+Body, skins, clothes, hair and shape data are from [MakeHuman](http://www.makehumancommunity.org/), released as CC0. That includes every "Fine tuning" slider, so the app needs nothing from outside to work. 3D by [three.js](https://threejs.org/) (MIT, see `vendor/three/LICENSE`).
