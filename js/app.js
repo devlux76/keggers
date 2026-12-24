@@ -109,7 +109,7 @@ const drawView = () => { $('#view').innerHTML = esc(VIEWS[view][0]) + icon('care
 $('#view').onclick = () => { ring = null; view = (view + 1) % VIEWS.length; drawView(); frame() }; $('#reset-view').onclick = () => { ring = null; view = 0; drawView(); frame() }
 const tool = (ic, label, on, onclick) => el('button.tool' + (on ? '.on' : ''), { onclick, html: icon(ic), 'aria-label': label, title: label })
 function drawTools() {
-  const t = [step !== 'body' && tool('camera', 'Take a picture', false, still)]
+  const t = [step !== 'body' && tool('camera', 'Use this view as the Pick a Guy picture', false, setPicture)]
   if (step === 'body' && cur() === 'paint') t.push(tool('brush', 'Paint', paint.mode === 'paint', () => { paint.mode = 'paint'; render() }), tool('hand', 'Turn him', paint.mode === 'move', () => { paint.mode = 'move'; render() }), tool('drop', 'Erase', paint.mode === 'erase', () => { paint.mode = 'erase'; render() }))
   if (step === 'pose' || step === 'body') t.push(tool('bone', 'Show skeleton', bones, () => { bones = !bones; render() }))
   $('#tools').replaceChildren(...t.filter(Boolean)); stage.orbit.enabled = !(step === 'body' && cur() === 'paint' && paint.mode !== 'move')
@@ -194,7 +194,7 @@ const PANELS = {
     cap('Head & body'), ...[['neck', 1, 'Turn head'], ['neck', 0, 'Nod'], ['neck', 2, 'Tilt head'], ['spine', 0, 'Bend'], ['spine', 1, 'Twist']].map(([k, i, l]) => slider(l, () => C.poseNow(S)[k][i], v => { edit()[k][i] = v }, 'pose', { min: -50, max: 50, step: 1, fmt: v => v + '°' })), slider('Fists', () => C.poseNow(S).curl, v => { edit().curl = v }, 'pose')],
   scene: () => [cap('Place'), chips([['studio', 'Studio'], ['living', 'Living room']], () => S.scene.room, v => { S.scene.room = v; done('scene') }), cap('Furniture'), chips([['none', 'None'], ['couch', 'Couch'], ['armchair', 'Armchair'], ['chair', 'Chair'], ['stool', 'Bar stool']], () => S.scene.furn, v => { S.scene.furn = v; if (v !== 'none' && S.scene.mobility === 'wheelchair') S.scene.mobility = 'none'; const seated = (S.pose.edit || POSES[S.pose.id]).seat; if (v === 'couch' && !seated) S.pose = { id: 'albundy', edit: null, flip: false }; else if (v !== 'none' && !seated) S.pose = { id: 'sit', edit: null, flip: false }; else if (v === 'none' && seated) S.pose = { id: 'casual', edit: null, flip: false }; done('scene').then(() => frame()) }), ['couch', 'armchair'].includes(S.scene.furn) && [cap('Upholstery'), swatches(['#32231b', '#4a3f34', '#1c1c20', '#5a1f1d', '#2c3f35', '#2b3350'], () => S.scene.color, (c, end) => { S.scene.color = c; change('scene'); end && remember() })], el('p.note', {}, 'Al Bundy mode: pick the couch. To stand beside the furniture, choose a standing pose.')].flat(),
   aids: () => [cap('Mobility & aids'), ...[['none', 'None', 'Nothing in hand', 'person'], ['wheelchair', 'Wheelchair', 'Seated, arms on the rests', 'spin'], ['crutches', 'Forearm crutches', 'One in each hand', 'plus'], ['cane', 'Cane', 'Right hand', 'chev'], ['white', 'White cane', 'For blind and low-vision folks', 'chev']].map(([v, l, sub, ic]) => el('div.row', {}, el('div.dot', { html: icon(ic) }), el('div.t', {}, el('b', {}, l), el('small', {}, sub)), toggle(S.scene.mobility === v, () => { S.scene.mobility = v; if (v === 'wheelchair') { S.scene.furn = 'none'; S.pose.edit = null } else if (POSES[S.pose.id]?.seat && v !== 'none') { S.pose = { id: 'stand', edit: null, flip: false }; S.scene.furn = 'none' } else if (v !== 'none') S.pose = { id: 'stand', edit: null, flip: false }; else if (POSES[S.pose.id]?.seat && S.scene.furn === 'none') S.pose = { id: 'casual', edit: null, flip: false }; done('scene').then(() => frame()); render() }, l))), el('p.note', {}, 'Prosthetic limbs are in Body → Limbs.')],
-  light: () => [cap('Lighting'), chips(Object.entries(LIGHTS).map(([k, v]) => [k, v.label]), () => S.scene.light, v => { S.scene.light = v; stage.light(v); remember() }), el('p.note', {}, 'Tap the camera to take a picture.')],
+  light: () => [cap('Lighting'), chips(Object.entries(LIGHTS).map(([k, v]) => [k, v.label]), () => S.scene.light, v => { S.scene.light = v; stage.light(v); remember() }), el('p.note', {}, 'The camera button makes this view the picture on Pick a Guy. To save or send a full-size picture, use Share → Render still.')],
   out: () => [cap('Current settings'), !guest && el('div.stats', { id: 'stats' }), act('camera', 'Render still', 'Full-size picture', still, true), act('spin', 'Render turntable', 'A short spinning video', turntable), !guest && act('save', 'Save to My Characters', S.name, saveCharacter), !guest && act('share', 'Send to a friend', 'A small file they open in Keggers', () => sharePackage(S)), act('cube', 'Export glTF', 'For Blender and other 3D apps (.glb)', exportGLB), act('phone', 'Export USDZ', 'View in AR on iPhone and iPad', exportUSDZ), el('p.note', {}, 'Nothing is uploaded. Pictures and files go only where you send them.')],
 }
 /** Same guy, other years: S.now keeps today's values so "Today" always brings him back. */
@@ -286,6 +286,14 @@ async function turntable() {
     await new Promise(r => { const f = () => { const k = Math.min(1, (performance.now() - t0) / 6000); stage.camera.position.copy(off).applyAxisAngle(up, k * Math.PI * 2).add(t); stage.touch(); m.querySelector('.bar i').style.width = k * 100 + '%'; k < 1 ? requestAnimationFrame(f) : r() }; f() })
     rec.stop(); await end; const b = new Blob(bits, { type: type.split(';')[0] }), ext = type.includes('mp4') ? '.mp4' : '.webm'; modal(el('video.shot', { src: URL.createObjectURL(b), autoplay: true, loop: true, muted: true, playsInline: true, style: 'width:100%;max-height:52dvh;border-radius:14px' }), act('share', 'Share or save', `${(b.size / 1e6).toFixed(1)} MB video`, () => hand(b, fileName(ext)), true), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: closeModal }, 'Close'))
   })
+}
+/** The camera button: what you see now becomes the tile on Pick a Guy. A built-in guy is saved along with it, so the tile opens what it shows. */
+async function setPicture() {
+  try {
+    if (!guest) { await saveCharacter(); return toast('New picture for ' + S.name + ' on Pick a Guy') }
+    const { id, name } = guest, look = clone(G); clearTimeout(saveT)
+    const pic = await toBlob(await quiet(() => stage.still(360, 360)), 'image/webp', 0.85); await models.update(id, { look, thumb: pic }); await loadLibrary(); toast('New picture for ' + name + ' on Pick a Guy')
+  } catch (e) { console.error(e); toast('That picture couldn’t be saved') }
 }
 async function saveCharacter() { const c = await quiet(() => stage.still(360, 360)); const id = S.id || (S.id = crypto.randomUUID()); await store.put('characters', id, { at: Date.now(), state: clone(S), thumb: await toBlob(c, 'image/webp', 0.85) }); remember(); navigator.storage?.persist?.(); toast(S.name + ' saved to My Characters') }
 const b64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b) }), KEYS = { refs: Uint16Array, w: Float32Array, off: Float32Array, uv: Float32Array, vert: Uint16Array, idx: Uint16Array, hide: Uint16Array }
@@ -406,8 +414,9 @@ async function openModel(id) {
 async function dropGuest() { loading++; if (!guest) return; clearTimeout(saveT); await models.update(guest.id, { look: clone(G) }).catch(() => {}); await queue; stage.scene.remove(guest.group); tailor?.strip(); tailor = null; guest.dispose(); guest = null; window.keggers.guest = null; C.root.visible = true; C.set.visible = true; await loadLibrary(); await change('all') }
 async function builtIn() { closeModal(); await dropGuest(); if (step === 'model') go('body', 'shape'); else go(step) }
 /** Everyone you can switch to: the built-in guy first, then the added models. */
-function switcher() {
-  modal(el('h2', {}, 'Switch model'), el('div.grid', { style: 'margin:12px 0' }, tile(S.name, thumb('start-boss'), !guest, builtIn), library.map(m => guyTile(m, guest?.id === m.id))),
+async function switcher() {
+  const own = S.id && await store.get('characters', S.id).catch(() => null)
+  modal(el('h2', {}, 'Switch model'), el('div.grid', { style: 'margin:12px 0' }, tile(S.name, own?.thumb ? URL.createObjectURL(own.thumb) : thumb('start-boss'), !guest, builtIn), library.map(m => guyTile(m, guest?.id === m.id))),
     act('plus', 'Add models', '.glb, .obj, .stl, .ply, or a .zip of them', () => addModels(), true), act('brush', 'Rename ' + (guest ? guest.name : S.name), null, nameHim), guest && act('trash', 'Remove ' + guest.name, 'Deletes it from Keggers. Your original file is not touched.', () => removeModel(guest.id)), el('button.btn', { style: 'width:100%;margin-top:9px', onclick: closeModal }, 'Close'))
 }
 function drawFlip() { const on = step !== 'model' && library.length > 0; $('#prev').hidden = $('#next').hidden = !on }

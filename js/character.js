@@ -80,7 +80,7 @@ export class Character {
     for (const p of parts) for (let k = 0; k < p.i.length; k++, o++) { i[o] = p.i[k]; for (let a = 0; a < 3; a++) d[a * n + o] = p.d[k * 3 + a] }
     this.h.targets.set(name, { i, d }); return name
   }
-  async needMore(s) { for (const [, [v, lo, hi]] of Object.entries(s.more)) if (v) await this.fetchTargets(v < 0 ? lo : hi) }
+  async needMore(s) { let bad; for (const [, [v, lo, hi]] of Object.entries(s.more)) if (v) await this.fetchTargets(v < 0 ? lo : hi).catch(e => { bad = e }); if (bad) throw bad }
 
   // ---- what changed decides what is redone
   async apply(s, what = 'all') {
