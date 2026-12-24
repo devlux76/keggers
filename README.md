@@ -2,7 +2,7 @@
 
 Local-first character studio.
 
-Morph real bodies (dad bod, missing limbs, wheelchairs, whatever the filters skip), paint skin, place tattoos that wrap the mesh, dress up with shaders, pose with furniture. Everything runs in the browser after the first model load.
+Morph real bodies (dad bod, missing limbs, wheelchairs, whatever the filters skip), airbrush paint skin that wraps the mesh, dress up, pose with furniture. Everything runs in the browser. Persistent local save. Package export to share characters.
 
 No login. No subscription. Install to home screen from GitHub Pages.
 
@@ -18,4 +18,8 @@ Open `index.html` or serve the folder with any static server.
 
 ## Deploy
 
-GitHub Pages from the `main` branch.
+GitHub Pages from the `main` branch. Live at https://devlux76.github.io/keggers/
+
+## Share
+
+Export a Package (.json) from the Share tab and send it to your buddies. They can load it.
