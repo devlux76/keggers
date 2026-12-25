@@ -77,7 +77,7 @@ const signed = v => (v > 0 ? '+' : '') + Math.round(v * 100)
 const chips = (list, get, set) => { const w = el('div.chips'); const draw = () => w.replaceChildren(...list.map(([v, l]) => el('button.chip' + (get() === v ? '.on' : ''), { onclick: () => { set(v); draw() } }, l))); draw(); return w }
 const swatches = (list, get, set) => { const w = el('div.sw'); const draw = () => w.replaceChildren(...list.map(c => el('button' + (get() === c ? '.on' : ''), { style: `background:${c}`, 'aria-label': 'Colour ' + c, onclick: () => { set(c, true); draw() } })), el('label' + (get() && !list.includes(get()) ? '.on' : ''), { 'aria-label': 'Any colour' }, el('input', { type: 'color', value: get() || '#888888', oninput: e => set(e.target.value), onchange: e => { set(e.target.value, true); draw() } }))); draw(); return w }
 const cap = (t, ...x) => el('div.cap', {}, el('span', {}, t), ...x)
-const pic = src => el('div.pic', {}, src ? el('img', { src, alt: '', loading: 'lazy', onerror() { this.remove() } }) : '')
+const pic = src => el('div.pic', {}, src ? el('img', { src, alt: '', loading: 'lazy', draggable: false, onerror() { this.remove() } }) : '')
 const tile = (label, src, on, onclick, cls = '') => el('button.tile' + cls + (on ? '.on' : ''), { onclick, 'aria-pressed': !!on }, pic(src), el('span', {}, label))
 const toggle = (on, onclick, label) => el('button.tog' + (on ? '.on' : ''), { onclick, role: 'switch', 'aria-checked': !!on, 'aria-label': label })
 const thumb = n => `assets/thumbs/${n}.webp`
