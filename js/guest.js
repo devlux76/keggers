@@ -30,11 +30,44 @@ export function mapBones(bones) {
 }
 const NEED = ['L', 'R'].flatMap(s => ['upperarm01', 'lowerarm01', 'wrist', 'upperleg01', 'lowerleg01', 'foot'].map(k => `${k}.${s}`))
 
+/** Face and body shapes. three.js unpacks every shape to full size, several times over: hundreds of MB for a
+ *  detailed face, which makes iPhones kill the page. So take them out of the file before it is built, then read
+ *  them one at a time and keep only the points each one moves. shape() adds them in. */
+function lightShapes(parser) {
+  const defs = parser.json.meshes || [], held = new Map()
+  defs.forEach((d, i) => d.primitives.forEach((p, k) => { if (p.targets?.length) { held.set(i + '/' + k, { targets: p.targets, names: d.extras?.targetNames }); delete p.targets } }))
+  for (const d of defs) delete d.weights
+  for (const n of parser.json.nodes || []) delete n.weights
+  const moved = async i => {
+    const a = await parser.loadAccessor(i), at = []; for (let v = 0; v < a.count; v++) if (a.getX(v) || a.getY(v) || a.getZ(v)) at.push(v)
+    const d = new Float32Array(at.length * 3); at.forEach((v, k) => { d[k * 3] = a.getX(v); d[k * 3 + 1] = a.getY(v); d[k * 3 + 2] = a.getZ(v) }); return { at: new Uint32Array(at), d }
+  }
+  return { name: 'keggers_light_shapes', async afterRoot(gltf) {
+    const done = new Map(), meshes = []; gltf.scene?.traverse(o => { if (o.isMesh) meshes.push(o) })
+    for (const m of meshes) {
+      const a = parser.associations.get(m), key = a && `${a.meshes}/${a.primitives ?? 0}`, h = held.get(key); if (!h) continue
+      if (!done.has(key)) { const list = []; for (const [i, t] of h.targets.entries()) list.push({ name: h.names?.length === h.targets.length ? String(h.names[i]) : String(i), pos: t.POSITION != null ? await moved(t.POSITION) : null, nor: t.NORMAL != null ? await moved(t.NORMAL) : null }); done.set(key, list) }
+      m.userData.shapes = done.get(key)
+    }
+  } }
+}
+/** Shrink pictures bigger than `max` across. A 4096 picture takes 90 MB of graphics memory. */
+async function shrink(scene, max) {
+  const seen = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const k in m) if (m[k]?.isTexture) seen.add(m[k].source) })
+  for (const s of seen) {
+    const i = s.data, big = Math.max(i?.width || 0, i?.height || 0); if (big <= max) continue
+    try { s.data = await createImageBitmap(i, { resizeWidth: Math.max(1, Math.round(i.width * max / big)), resizeHeight: Math.max(1, Math.round(i.height * max / big)), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); i.close?.() } catch (e) { console.warn('kept a big picture', e) }
+  }
+}
+const phone = () => matchMedia('(pointer:coarse)').matches
+
 export class Guest {
-  static async load(blob, name) {
+  /** max: the biggest picture size worth keeping, such as less for a tile. */
+  static async load(blob, name, max = phone() ? 2048 : 8192) {
     const buf = await blob.arrayBuffer()
-    const gltf = await new Promise((ok, no) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', ok, no)).catch(e => { throw /DRACO|KTX2/i.test(e.message) ? new Error('It uses Draco or KTX2 compression, which Keggers can’t read. Export it again without compression.') : e instanceof SyntaxError || e instanceof RangeError ? new Error('The file is damaged, or it isn’t really a 3D model') : e })
+    const gltf = await new Promise((ok, no) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(lightShapes).parse(buf, '', ok, no)).catch(e => { throw /DRACO|KTX2/i.test(e.message) ? new Error('It uses Draco or KTX2 compression, which Keggers can’t read. Export it again without compression.') : e instanceof SyntaxError || e instanceof RangeError ? new Error('The file is damaged, or it isn’t really a 3D model') : e })
     let any = false; gltf.scene?.traverse(o => { any ||= o.isMesh }); if (!any) throw new Error('There is no 3D shape in it')
+    await shrink(gltf.scene, max)
     return new Guest(gltf, name)
   }
   constructor(gltf, name) {
@@ -49,7 +82,7 @@ export class Guest {
         const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, v = new THREE.Vector3()
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).toArray(o.userData.rest, i * 3); v.fromBufferAttribute(n, i).toArray(o.userData.nor, i * 3) }
         o.geometry.setAttribute('position', new THREE.BufferAttribute(o.userData.rest.slice(), 3))
-        for (const k in o.morphTargetDictionary || {}) if (!this.morphs.includes(k)) this.morphs.push(k)
+        for (const { name: k } of o.userData.shapes || []) if (!this.morphs.includes(k)) this.morphs.push(k)
       }
     })
     this.scene.updateMatrixWorld(true)
@@ -89,15 +122,16 @@ export class Guest {
     for (const m of this.meshes) {
       const P = m.geometry.attributes.position, rest = m.userData.rest, N = m.userData.nor, R = m.userData.reg
       const sc = m.isSkinnedMesh ? 1 / (m.skeleton.boneInverses.length ? m.getWorldScale(new THREE.Vector3()).x || 1 : 1) : 1
+      const on = (m.userData.shapes || []).filter(t => s.morphs[t.name]), sum = (from, part) => { const a = from.slice(); for (const t of on) { const h = t[part], w = s.morphs[t.name]; if (h) for (let k = 0; k < h.at.length; k++) for (let c = 0; c < 3; c++) a[h.at[k] * 3 + c] += h.d[k * 3 + c] * w } return a }
+      const from = on.length ? sum(rest, 'pos') : rest
       for (let i = 0; i < rest.length / 3; i++) {
         let d = s.overall * 0.02
         if (R) d += s.belly * 0.075 * R[i * 4] * (0.45 + 0.75 * Math.max(0, N[i * 3 + 2])) + s.chest * 0.035 * R[i * 4 + 1] + s.arms * 0.022 * R[i * 4 + 2] + s.legs * 0.03 * R[i * 4 + 3]
         d *= k / 1.75 * sc
-        P.array[i * 3] = rest[i * 3] + N[i * 3] * d; P.array[i * 3 + 1] = rest[i * 3 + 1] + N[i * 3 + 1] * d; P.array[i * 3 + 2] = rest[i * 3 + 2] + N[i * 3 + 2] * d
+        P.array[i * 3] = from[i * 3] + N[i * 3] * d; P.array[i * 3 + 1] = from[i * 3 + 1] + N[i * 3 + 1] * d; P.array[i * 3 + 2] = from[i * 3 + 2] + N[i * 3 + 2] * d
       }
       P.needsUpdate = true
-      if (s.overall || s.belly || s.chest || s.arms || s.legs) m.geometry.computeVertexNormals(); else { m.geometry.attributes.normal.array.length === N.length && m.geometry.setAttribute('normal', new THREE.BufferAttribute(N.slice(), 3)) }
-      for (const n in m.morphTargetDictionary || {}) m.morphTargetInfluences[m.morphTargetDictionary[n]] = s.morphs[n] || 0
+      if (s.overall || s.belly || s.chest || s.arms || s.legs) m.geometry.computeVertexNormals(); else { m.geometry.attributes.normal.array.length === N.length && m.geometry.setAttribute('normal', new THREE.BufferAttribute(on.some(t => t.nor) ? sum(N, 'nor') : N.slice(), 3)) }
     }
     this.group.scale.setScalar(s.height / 100 / k)
   }
