@@ -398,7 +398,7 @@ async function addModels(f) {
       let g; try {
         const blob = await m.get(), print = await models.print(blob), old = swap && had.get(m.from)
         if (old ? old.print === print : seen.has(print)) { same++; twin = (old || library.find(x => x.print === print))?.id; continue }
-        g = await Guest.load(blob, m.name); const pic = await portrait(g), n = checkup(g).length
+        g = await Guest.load(blob, m.name, 1024); const pic = await portrait(g), n = checkup(g).length
         if (old) { await models.renew(old.id, blob, { thumb: pic, holes: n, print, look: { ...(old.look || fresh(g)), off: [] } }); ids.push(old.id); renewed++; seen.delete(old.print) } else ids.push(await models.add(m.name, blob, pic, fresh(g), n, m.from, print))
         seen.add(print)
       } catch (e) { console.warn(m.name, e); if (e.name === 'QuotaExceededError') throw new Error('This device is out of storage'); bad.push(`${m.name}: ${e.message}`) } finally { g?.dispose() }
@@ -451,7 +451,7 @@ async function removeModel(id) { const m = library.find(x => x.id === id); if (!
 async function resetModel(id) {
   const m = library.find(x => x.id === id); if (!m || !confirm(`Reset ${m.name}? Your sliders, outfit, pose and picture for him will be lost.`)) return; closeModal()
   const open = guest?.id === id; if (open) await dropGuest(); let g
-  try { g = await Guest.load(await models.file(id), m.name); await models.update(id, { look: fresh(g), thumb: await portrait(g) }); toast(m.name + ' is back to default') } catch (e) { console.error(e); toast(`${m.name} couldn’t be reset: ${e.message}`) } finally { g?.dispose() }
+  try { g = await Guest.load(await models.file(id), m.name, 1024); await models.update(id, { look: fresh(g), thumb: await portrait(g) }); toast(m.name + ' is back to default') } catch (e) { console.error(e); toast(`${m.name} couldn’t be reset: ${e.message}`) } finally { g?.dispose() }
   await loadLibrary(); if (step === 'model') home(); else if (open) openModel(id, true)
 }
 async function guestApply() {
